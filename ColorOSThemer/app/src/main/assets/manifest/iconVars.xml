@@ -1,0 +1,2 @@
+<Var name="cameraPressed" expression="gt(#touchAni,0.2)*eq(#touchid,40000)"/>
+<Var name="flashPressed" expression="gt(#touchAni,0.2)*eq(#touchid,50000)"/>

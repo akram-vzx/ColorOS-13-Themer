@@ -1,0 +1,9 @@
+	<!-- Clock: rises 60px to its place, alpha 50% -> 100%, same sine ease-out -->
+	<Group x="0" y="60*(1-#ckEase)" alpha="128+127*#ckEase">
+		<!-- baked glass digits (lighting is baked into the PNGs) -->
+		<Image x="#ckX1" y="#ckY" src="time/time.png" srcid="10+#ckD1" alpha="255"/>
+		<Image x="#ckX2" y="#ckY" src="time/time.png" srcid="20+#ckD2" alpha="255"/>
+		<Image x="#ckXd" y="#ckY" src="time/time_dot.png" alpha="255"/>
+		<Image x="#ckX3" y="#ckY" src="time/time.png" srcid="30+#ckD3" alpha="255"/>
+		<Image x="#ckX4" y="#ckY" src="time/time.png" srcid="40+#ckD4" alpha="255"/>
+	</Group>

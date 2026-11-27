@@ -1,0 +1,47 @@
+<!-- ===== CLOCK: 4 fixed digit slots. PNG id = slot*10 + digit (time_12.png = slot 1, digit 2) ===== -->
+<!-- Digit PNG widths in px (measured from time/*.png) -->
+<Var name="ckw0" expression="@W0@" const="true"/>
+<Var name="ckw1" expression="@W1@" const="true"/>
+<Var name="ckw2" expression="@W2@" const="true"/>
+<Var name="ckw3" expression="@W3@" const="true"/>
+<Var name="ckw4" expression="@W4@" const="true"/>
+<Var name="ckw5" expression="@W5@" const="true"/>
+<Var name="ckw6" expression="@W6@" const="true"/>
+<Var name="ckw7" expression="@W7@" const="true"/>
+<Var name="ckw8" expression="@W8@" const="true"/>
+<Var name="ckw9" expression="@W9@" const="true"/>
+<Var name="ckwDot" expression="@WDOT@" const="true"/>
+<Var name="ckSp" expression="@SP@" const="true"/>
+<Var name="ckY" expression="@Y@" const="true"/>
+
+<!-- Digits (24h). For 12h change #hour24 to #hour12 -->
+<Var name="ckH" expression="#hour24"/>
+<Var name="ckD1" expression="int(#ckH/10)"/>
+<Var name="ckD2" expression="#ckH-int(#ckH/10)*10"/>
+<Var name="ckD3" expression="int(#minute/10)"/>
+<Var name="ckD4" expression="#minute-int(#minute/10)*10"/>
+
+<!-- Width of the digit currently shown in each slot -->
+<Var name="ckWs1" expression="#ckw0*eq(#ckD1,0)+#ckw1*eq(#ckD1,1)+#ckw2*eq(#ckD1,2)"/>
+<Var name="ckWs2" expression="#ckw0*eq(#ckD2,0)+#ckw1*eq(#ckD2,1)+#ckw2*eq(#ckD2,2)+#ckw3*eq(#ckD2,3)+#ckw4*eq(#ckD2,4)+#ckw5*eq(#ckD2,5)+#ckw6*eq(#ckD2,6)+#ckw7*eq(#ckD2,7)+#ckw8*eq(#ckD2,8)+#ckw9*eq(#ckD2,9)"/>
+<Var name="ckWs3" expression="#ckw0*eq(#ckD3,0)+#ckw1*eq(#ckD3,1)+#ckw2*eq(#ckD3,2)+#ckw3*eq(#ckD3,3)+#ckw4*eq(#ckD3,4)+#ckw5*eq(#ckD3,5)"/>
+<Var name="ckWs4" expression="#ckw0*eq(#ckD4,0)+#ckw1*eq(#ckD4,1)+#ckw2*eq(#ckD4,2)+#ckw3*eq(#ckD4,3)+#ckw4*eq(#ckD4,4)+#ckw5*eq(#ckD4,5)+#ckw6*eq(#ckD4,6)+#ckw7*eq(#ckD4,7)+#ckw8*eq(#ckD4,8)+#ckw9*eq(#ckD4,9)"/>
+<Var name="ckTot" expression="#ckWs1+#ckWs2+#ckwDot+#ckWs3+#ckWs4+4*#ckSp"/>
+<Var name="ckX1" expression="#screen_width/2-#ckTot/2"/>
+<Var name="ckX2" expression="#ckX1+#ckWs1+#ckSp"/>
+<Var name="ckXd" expression="#ckX2+#ckWs2+#ckSp"/>
+<Var name="ckX3" expression="#ckXd+#ckwDot+#ckSp"/>
+<Var name="ckX4" expression="#ckX3+#ckWs3+#ckSp"/>
+
+<!-- Intro animation: 1s, progress 0 -> 1 -->
+<Var name="ckAni">
+	<VariableAnimation>
+		<AniFrame value="0" time="0"/>
+		<AniFrame value="1" time="1000"/>
+		<AniFrame value="1" time="86400000"/>
+	</VariableAnimation>
+</Var>
+<Var name="ckP2" expression="#ckAni*#ckAni"/>
+<!-- Sine ease-out = sin(pi/2*p), written as a polynomial (error < 0.00001). If sin() works on your device you can use: sin(1.5707963*#ckAni) -->
+<Var name="ckEase" expression="min(#ckAni*(1.5707963-#ckP2*(0.6459641-#ckP2*(0.0796926-#ckP2*(0.0046817-#ckP2*0.0001605)))),1)"/>
+

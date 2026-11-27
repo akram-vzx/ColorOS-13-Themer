@@ -1,0 +1,157 @@
+package com.akram.coloros13themer
+
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.util.lerp
+import com.kyant.backdrop.BackdropEffectScope
+import com.kyant.backdrop.asAndroidRuntimeShader
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.effects.colorFilter
+import com.kyant.backdrop.effects.runtimeShaderEffect
+import com.kyant.backdrop.isRuntimeShaderSupported
+import kotlin.math.PI
+import kotlin.math.sign
+
+/**
+ * Effects shared by the digits and the circles, applied in the same order as the library demos:
+ * colour controls (adaptive luminance, vibrance, saturation) -> tint -> blur.
+ * [ui] = how many pixels one "dp" of the library demos is worth.
+ */
+fun BackdropEffectScope.commonGlassEffects(p: GlassParams, ui: Float) {
+    // ---- adaptive luminance (manual value, middle = default) ----
+    val raw = p.luminance * 2f - 1f
+    val l = sign(raw) * raw * raw
+    colorControls(
+        brightness = if (l > 0f) lerp(0.1f, 0.5f, l) else lerp(0.1f, -0.2f, -l),
+        contrast = if (l > 0f) lerp(1f, 0f, l) else 1f,
+        saturation = 1f
+    )
+    // ---- vibrance: 0.5 == the library's vibrancy() (saturation 1.5) ----
+    colorControls(saturation = 1f + p.vibrance)
+    // ---- saturation: 0.5 == neutral ----
+    colorControls(saturation = p.saturation * 2f)
+    // ---- tint: tints the glass itself (Hue blend), optionally plus the LiquidButton colour layer ----
+    val tb = p.tintBlend
+    if (tb > 0.001f) {
+        val c = Color.hsv(p.tintHue.coerceIn(0f, 1f) * 360f, 1f, 1f)
+        when (p.tintMode) {
+            0 -> colorFilter(ColorFilter.tint(c.copy(alpha = tb), BlendMode.Hue))
+            1 -> {
+                colorFilter(ColorFilter.tint(c.copy(alpha = tb), BlendMode.Hue))
+                colorFilter(ColorFilter.tint(c.copy(alpha = 0.75f * tb), BlendMode.SrcOver))
+            }
+            else -> colorFilter(ColorFilter.tint(c.copy(alpha = 0.75f * tb), BlendMode.SrcOver))
+        }
+    }
+    // ---- blur (scaled by luminance like the adaptive glass demo: 8dp -> 16dp / 2dp) ----
+    val blurFactor = if (l > 0f) lerp(1f, 2f, l) else lerp(1f, 0.25f, -l)
+    blur(p.blur * ui * blurFactor)
+}
+
+/**
+ * Lens refraction shaped like a digit. Same maths as the library's rounded-rect lens
+ * (circleMap falloff, depth effect, dispersion) but the signed distance comes from the glyph.
+ * The shader also masks the result with the glyph and draws the angular highlight rim.
+ */
+fun BackdropEffectScope.digitLens(sdf: DigitSdf, p: GlassParams, ui: Float, refDim: Float) {
+    if (!isRuntimeShaderSupported()) return
+    val height = (p.refractionHeight * refDim * 0.5f).coerceAtLeast(0.001f)
+    val amount = p.refractionAmount * refDim
+    if (padding > 0f) {
+        padding = (padding - height).coerceAtLeast(0f)
+    }
+    val pad = padding
+    val hlAlpha = (0.5f * p.highlightStrength).coerceIn(0f, 1f)
+    val angle = (p.highlightAngle * PI / 180.0).toFloat()
+    runtimeShaderEffect("DigitLens", DigitLensShader, "content") {
+        asAndroidRuntimeShader().setInputBuffer("sdfTex", sdf.shader)
+        setFloatUniform("texSize", sdf.w.toFloat(), sdf.h.toFloat())
+        setFloatUniform("offset", -pad, -pad)
+        setFloatUniform("refractionHeight", height)
+        setFloatUniform("refractionAmount", -amount)
+        setFloatUniform("depthEffect", 1f)
+        setFloatUniform("chromatic", if (p.chromatic > 0f) 1f else 0f)
+        setFloatUniform("hlWidth", 0.5f * ui)
+        setFloatUniform("hlAlpha", hlAlpha)
+        setFloatUniform("hlAngle", angle)
+    }
+}
+
+private const val DigitLensShader = """
+uniform shader content;
+uniform shader sdfTex;
+uniform float2 texSize;
+uniform float2 offset;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float depthEffect;
+uniform float chromatic;
+uniform float hlWidth;
+uniform float hlAlpha;
+uniform float hlAngle;
+
+float circleMap(float x) {
+    return 1.0 - sqrt(1.0 - x * x);
+}
+
+float2 safeNorm(float2 v) {
+    float l = length(v);
+    return l > 0.00001 ? v / l : float2(0.0, 0.0);
+}
+
+half4 main(float2 coord) {
+    float2 p = coord + offset;
+    if (p.x < 0.0 || p.y < 0.0 || p.x >= texSize.x || p.y >= texSize.y) {
+        return half4(0.0);
+    }
+    half4 t = sdfTex.eval(p);
+    float sd = t.r;
+    float cov = clamp(0.5 - sd, 0.0, 1.0);
+    if (cov <= 0.0) {
+        return half4(0.0);
+    }
+    float2 n = float2(t.g, t.b);
+    float2 halfSize = texSize * 0.5;
+    float2 centered = p - halfSize;
+
+    float insideDist = max(-sd, 0.0);
+    float2 refrCoord = coord;
+    float2 disp = float2(0.0, 0.0);
+    if (insideDist < refractionHeight) {
+        float d = circleMap(1.0 - insideDist / refractionHeight) * refractionAmount;
+        float2 depthDir = safeNorm(centered / halfSize);
+        float2 grad = safeNorm(n + depthEffect * depthDir);
+        refrCoord = coord + d * grad;
+        float dispersionIntensity = (centered.x * centered.y) / (halfSize.x * halfSize.y);
+        disp = d * grad * dispersionIntensity;
+    }
+
+    half4 color;
+    if (chromatic > 0.5) {
+        half4 red = content.eval(refrCoord + disp);
+        half4 green = content.eval(refrCoord);
+        half4 blue = content.eval(refrCoord - disp);
+        half4 red2 = content.eval(refrCoord + disp * 0.5);
+        half4 blue2 = content.eval(refrCoord - disp * 0.5);
+        color = half4(
+            (red.r + red2.r + green.r * 0.5) / 2.5,
+            (green.g + red2.g * 0.5 + blue2.g * 0.5) / 2.0,
+            (blue.b + blue2.b + green.b * 0.5) / 2.5,
+            1.0
+        );
+    } else {
+        color = content.eval(refrCoord);
+    }
+
+    // angular highlight rim (Plus blend), strongest on the edges facing / opposite to the light
+    float hw = max(hlWidth, 0.5);
+    float band = clamp(1.0 - abs(sd + hw * 0.5) / (hw * 0.5 + 0.75), 0.0, 1.0);
+    float2 L = float2(cos(hlAngle), sin(hlAngle));
+    float hi = hlAlpha * abs(dot(n, L)) * band;
+    color.rgb = min(color.rgb + half3(hi), half3(1.0));
+
+    return color * half(cov);
+}
+"""

@@ -1,0 +1,4 @@
+	<!-- Flashlight: glass + lighting layers normally, original pressed icon (flash_1) while pressed -->
+	<Image w="140" h="140" x="207+700*#DeskOB3" y="#sh-217" align="center" alignV="center" alpha="255" pivotX="63" pivotY="63" scale="1+0.15*#touchAni*eq(#touchid,50000)" src="Shortcut/flash_glass.png" visibility="eq(#flashPressed,0)"/>
+	<Image w="140" h="140" x="207+700*#DeskOB3" y="#sh-217" align="center" alignV="center" alpha="255" pivotX="63" pivotY="63" scale="1+0.15*#touchAni*eq(#touchid,50000)" src="Shortcut/flash_t.png" visibility="eq(#flashPressed,0)"/>
+	<Image w="140" h="140" x="207+700*#DeskOB3" y="#sh-217" align="center" alignV="center" alpha="255" pivotX="63" pivotY="63" scale="1+0.15*#touchAni*eq(#touchid,50000)" src="Shortcut/flash.png" srcid="gt(#touchAni,0.2)*eq(#touchid,50000)" visibility="#flashPressed"/>

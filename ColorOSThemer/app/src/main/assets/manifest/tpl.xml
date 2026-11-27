@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Lockscreen version="1.0" vibrate="false" frameRate="120" screenWidth="1080" displayDesktop="false">
+	<Wallpaper src="bg.png" x="0" y="0"/>
+
+    <!-- FOLLOW INSTA: is__akram -->
+
+@@CLOCKVARS@@<!--Date and Time -->
+	<Group x="0" y="0">
+@@CLOCK@@	   <Image h="2400" src="bg1.png" w="1080" x="0" y="6"/>
+		<DateTime align="center" color="#F2FFFFFF" format="EEEE, d MMMM" size="63" x="540" y="235" typeface="4.ttf"/>
+	</Group>
+
+
+
+<Var name="BtAlpha" expression="#mta0-#DeskMove-255*#DjseaseOQ-#PanelMove-abs(#TempMove/2)*eq(#PanelTouch,0)"/>
+<Var name="BtShow" expression="gt(#mta0,0)*lt(#DjseaseOQ,1)*lt(#DeskMove,255)*lt(#PanelMove,255)"/>
+@@ICONVARS@@<Group x="#homeX" y="400*(#DjseaseOQ)+#PanelMove" alpha="#BtAlpha" pivotX="1080" pivotY="0" scaleX="1+0.2*#DeskOB0" visibility="#BtShow">
+
+
+	<!--相机-->
+@@CAMERA@@	<Button x="1080-207-100" y="#sh-217-100" w="200" h="200" visibility="#homeBtvis">
+		<Triggers>
+			<Trigger action="down">
+				<VariableCommand name="tTouch" expression="#tAni"/>
+				<VariableCommand name="fingerOn" expression="1"/>
+				<VariableCommand name="touchid" expression="40000" condition="#BtnVis"/>
+				<Command target="touchDur.animation" value="play" condition="#BtnVis"/>
+				<VariableCommand name="touchF" expression="1" condition="#BtnVis"/>
+			</Trigger>
+			<Trigger action="up">
+				<VariableCommand name="touchid" expression="0"/>
+				<Command target="touchDur.animation" value="play"/>
+				<VariableCommand name="touchF" expression="0"/>
+				<VariableCommand name="fingerOn" expression="0"/>
+				<VariableCommand name="tTouch" expression="0"/>
+			</Trigger>
+		</Triggers>
+	</Button>
+
+	<!--手电-->
+@@FLASH@@	<Button x="207-100" y="#sh-217-100" w="200" h="200" visibility="#homeBtvis">
+		<Triggers>
+			<Trigger action="down">
+				<VariableCommand name="tTouch" expression="#tAni"/>
+				<VariableCommand name="fingerOn" expression="1"/>
+				<VariableCommand name="touchid" expression="50000" condition="#BtnVis"/>
+				<Command target="touchDur.animation" value="play" condition="#BtnVis"/>
+				<VariableCommand name="touchF" expression="1" condition="#BtnVis"/>
+			</Trigger>
+			<Trigger action="up">
+				<VariableCommand name="touchid" expression="0"/>
+				<Command target="touchDur.animation" value="play"/>
+				<VariableCommand name="touchF" expression="0"/>
+				<VariableCommand name="fingerOn" expression="0"/>
+				<VariableCommand name="tTouch" expression="0"/>
+			</Trigger>
+		</Triggers>
+	</Button>
+
+
+	<Group x="700*#DeskOB3" y="0" alpha="255">
+		<Image x="540" y="#sh-20" align="center" alignV="center" src="Shortcut/Navbar.png"/>
+
+<!--Panel-->
+      <Image x="860" y="85" src="panel/ydt.png" alpha="255" visibility="eq(#ydt,0)"/>
+
+</Group>
+</Group>
+
+	
+
+<Var name="zlOn" expression="1" const="true"/>
+<Var name="sw" expression="#screen_width" const="true"/>
+<Var name="sh" expression="#screen_height" const="true"/>
+
+
+<Var name="tAni">
+	<VariableAnimation>
+		<AniFrame value="2000" time="0"/>
+		<AniFrame value="106400000" time="86400000"/>
+	</VariableAnimation>
+</Var>
+
+
+
+<Var name="mtF" expression="0" const="true"/>
+<Var name="m0" expression="(min(#timeAni,900)/900)"/>
+<Var name="mtm0" expression="60*(1-ifelse(#KPANI+#kPTemp,ifelse(#mtF,1 + (1.70158+1) * (#m0 - 1)*(#m0 - 1)*(#m0 - 1)+ 1.70158 * (#m0 - 1)* (#m0 - 1),0),1))"/>   
+<Var name="mta0" expression="255*ifelse(#KPANI+#kPTemp,ifelse(#mtF,(1 - (1 - #m0)*(1 - #m0)),0),1)"/>
+<Var name="m1" expression="(min(#timeAni,960)/960)"/>
+<Var name="mtm1" expression="120*(1-ifelse(#KPANI+#kPTemp,ifelse(#mtF,1 + (1.70158+1) * (#m1 - 1)*(#m1 - 1)*(#m1 - 1)+ 1.70158 * (#m1 - 1)* (#m1 - 1),0),1))"/>
+<Var name="mta1" expression="255*ifelse(#KPANI+#kPTemp,ifelse(#mtF,(1 - (1 - #m1)*(1 - #m1)),0),1)"/>
+<Var name="m2" expression="(min(#timeAni,1020)/1020)"/>
+<Var name="mtm2" expression="180*(1-ifelse(#KPANI+#kPTemp,ifelse(#mtF,1 + (1.70158+1) * (#m2 - 1)*(#m2 - 1)*(#m2 - 1)+ 1.70158 * (#m2 - 1)* (#m2 - 1),0),1))"/>
+<Var name="mta2" expression="255*ifelse(#KPANI+#kPTemp,ifelse(#mtF,(1 - (1 - #m2)*(1 - #m2)),0),1)"/>
+<Var name="m3" expression="(min(#timeAni,1080)/1080)"/>
+<Var name="mtm3" expression="180*(1-ifelse(#KPANI+#kPTemp,ifelse(#mtF,1 + (1.70158+1) * (#m3 - 1)*(#m3 - 1)*(#m3 - 1)+ 1.70158 * (#m3 - 1)* (#m3 - 1),0),1))"/>
+<Var name="mta3" expression="255*ifelse(#KPANI+#kPTemp,ifelse(#mtF,(1 - (1 - #m3)*(1 - #m3)),0),1)"/>
+<Var name="UDRL" expression="0" const="true"/>
+<Var name="touchid" expression="0" const="true"/>	
+<Var name="touchDur">
+	<VariableAnimation>
+		<AniFrame value="0" time="0"/>
+		<AniFrame value="1" time="500"/>
+		<AniFrame value="1" time="86400000"/>
+	</VariableAnimation>
+</Var>
+<Var name="touchF" expression="0" const="true"/>
+<Var name="touchAni" expression="ifelse(#touchF,1 + (1.78+1) * (#touchDur - 1)*(#touchDur - 1)*(#touchDur - 1)+ 1.78 * (#touchDur - 1)* (#touchDur - 1),1-(1 + (1.78+1) * (#touchDur - 1)*(#touchDur - 1)*(#touchDur - 1)+ 1.78 * (#touchDur - 1)* (#touchDur - 1)))"/>
+<Slider name="slideMove" bounceInitSpeed="100000000" bounceAcceleration="100000000">
+	<StartPoint x="0" y="0" w="1080" h="#sh"/>
+	<EndPoint x="0" y="-#sh" w="1080" h="-#sh">
+	</EndPoint>
+</Slider>
+<Var name="slide" expression="gt(max(abs(#slideMove.move_x)-50,0)+max(abs(#slideMove.move_y)-50,0),0)" threshold="1">
+	<Trigger>
+		<VariableCommand name="UDRL" expression="ifelse(abs(#slideMove.move_x)-50,1,abs(#slideMove.move_y)-50,2,0)"/>
+
+		<Command target="touchDur.animation" value="play" condition="(gt(abs(#slideMove.move_x),50)+gt(abs(#slideMove.move_y),50))"/> 
+		<VariableCommand name="touchF" expression="0" condition="gt(abs(#slideMove.move_x),50)+gt(abs(#slideMove.move_y),50)"/>
+		<VariableCommand name="touchid" expression="0" condition="gt(abs(#slideMove.move_x),50)+gt(abs(#slideMove.move_y),50)" delay="500"/>
+		<VariableCommand name="TempMove_Ok" expression="0" condition="lt(abs(#slideMove.move_x),50)*lt(abs(#slideMove.move_y),50)"/>
+		<VariableCommand name="DeskOK" expression="0" condition="lt(abs(#slideMove.move_x),50)*lt(abs(#slideMove.move_y),50)"/>
+		<VariableCommand name="PanelOK" expression="0" condition="lt(abs(#slideMove.move_x),50)*lt(abs(#slideMove.move_y),50)"/>
+
+	</Trigger>
+</Var>
+<Var name="verticalVis" expression="eq(#UDRL,2)"/>
+<Var name="horizontalVis" expression="eq(#UDRL,1)"/>
+<Var name="BtnVis" expression="eq(#UDRL,0)"/>
+<Var name="DeskT" expression="0" const="true"/>
+<Var name="DeskF" expression="0" const="true"/>
+<Var name="Desk0" expression="(min(max(#tAni-#DeskT,0),900)/900)"/>
+<Var name="Desk1" expression="(min(max(#tAni-#DeskT,0),960)/960)"/>
+<Var name="Desk2" expression="(min(max(#tAni-#DeskT,0),1020)/1020)"/>
+<Var name="Desk3" expression="(min(max(#tAni-#DeskT,0),1080)/1080)"/>
+<Var name="Desk4" expression="(min(max(#tAni-#DeskT,0),1140)/1140)"/>
+<Var name="Desk5" expression="(min(max(#tAni-#DeskT,0),1200)/1200)"/>
+<Var name="Desk6" expression="(min(max(#tAni-#DeskT,0),1260)/1260)"/>
+<Var name="DeskOB0" expression="ifelse(#DeskF,(1 - (1 - #Desk0)*(1 - #Desk0)*(1 - #Desk0)*(1 - #Desk0)),1-(1 - (1 - #Desk0)*(1 - #Desk0)*(1 - #Desk0)*(1 - #Desk0)))"/>
+<Var name="DeskOB1" expression="ifelse(#DeskF,(1 - (1 - #Desk1)*(1 - #Desk1)*(1 - #Desk1)*(1 - #Desk1)),1-(1 - (1 - #Desk1)*(1 - #Desk1)*(1 - #Desk1)*(1 - #Desk1)))"/>
+<Var name="DeskOB2" expression="ifelse(#DeskF,(1 - (1 - #Desk2)*(1 - #Desk2)*(1 - #Desk2)*(1 - #Desk2)),1-(1 - (1 - #Desk2)*(1 - #Desk2)*(1 - #Desk2)*(1 - #Desk2)))"/>
+<Var name="DeskOB3" expression="ifelse(#DeskF,(1 - (1 - #Desk3)*(1 - #Desk3)*(1 - #Desk3)*(1 - #Desk3)),1-(1 - (1 - #Desk3)*(1 - #Desk3)*(1 - #Desk3)*(1 - #Desk3)))"/>
+<Var name="DeskOB4" expression="ifelse(#DeskF,(1 - (1 - #Desk4)*(1 - #Desk4)*(1 - #Desk4)*(1 - #Desk4)),1-(1 - (1 - #Desk4)*(1 - #Desk4)*(1 - #Desk4)*(1 - #Desk4)))"/>
+<Var name="DeskOB5" expression="ifelse(#DeskF,(1 - (1 - #Desk5)*(1 - #Desk5)*(1 - #Desk5)*(1 - #Desk5)),1-(1 - (1 - #Desk5)*(1 - #Desk5)*(1 - #Desk5)*(1 - #Desk5)))"/>
+<Var name="DeskOB6" expression="ifelse(#DeskF,(1 - (1 - #Desk6)*(1 - #Desk6)*(1 - #Desk6)*(1 - #Desk6)),1-(1 - (1 - #Desk6)*(1 - #Desk6)*(1 - #Desk6)*(1 - #Desk6)))"/>
+<Var name="ngA0" expression="255*#DeskOB0"/>
+<Var name="ngA1" expression="255*#DeskOB1"/>
+<Var name="ngA2" expression="255*#DeskOB2"/>
+<Var name="ngA3" expression="255*#DeskOB3"/>
+<Var name="ngtA0" expression="255*#DeskOB0"/>
+<Var name="ngtA1" expression="255*#DeskOB1"/>
+<Var name="ngtA2" expression="255*#DeskOB2"/>
+<Var name="ngtA3" expression="255*#DeskOB3"/>
+<Var name="ngtA4" expression="255*#DeskOB4"/>
+<Var name="ngtA5" expression="255*#DeskOB5"/>
+<Var name="ngtA6" expression="255*#DeskOB6"/>
+<Var name="ngShow" expression="gt(#slideMove.move_x,300)*#MultiVis*eq(#DeskF,0)" threshold="1">
+	<Trigger>
+		<VariableCommand name="DeskF" expression="1" condition="#horizontalVis*gt(#slideMove.move_x,300)*#MultiVis*eq(#DeskF,0)"/>
+		<VariableCommand name="DeskT" expression="#tAni" condition="#horizontalVis*gt(#slideMove.move_x,300)*#MultiVis*eq(#DeskF,1)"/>
+	</Trigger>
+</Var>
+
+<Var name="ngHide" expression="lt(#slideMove.move_x,-300)*#MultiVis*eq(#DeskF,1)" threshold="1">
+	<Trigger>
+		<VariableCommand name="DeskF" expression="0" condition="#horizontalVis*lt(#slideMove.move_x,-300)*#MultiVis*eq(#DeskF,1)"/>
+		<VariableCommand name="DeskT" expression="#tAni" condition="#horizontalVis*lt(#slideMove.move_x,-300)*#MultiVis*eq(#DeskF,0)"/>
+	</Trigger>
+</Var>
+
+
+
+<Text x="100" y="100" color="#ffffff" size="80" textExp="#MultiVis*le(#DeskMove,130)*eq(#DeskF,1)"/>
+<Var name="homeAlpha" expression="#mta0-#DeskMove-255*#DjseaseOQ-255*#cd0Ani-#PanelMove-abs(#TempMove/2)*eq(#PanelTouch,0)"/>
+<Var name="homeBtvis" expression="eq(#DjseaseOQ,0)*eq(#cd0Ani,0)*eq(#DeskMove,0)"/>
+<Var name="homeVis" expression="gt(#mta0,0)*lt(#DjseaseOQ,1)*lt(#DeskMove,255)*lt(#cd0Ani,1)*lt(#PanelMove,255)"/>
+<Var name="homeY" expression="400*(#DjseaseOQ)+#TempMove/4*eq(#PanelTouch,0)+#PanelMove"/>
+<Var name="homeX" expression="#DeskMove"/>
+
+<Var name="tTouch" expression="0" const="true"/>
+<Var name="fingerOn" expression="0" const="true"/>
+<Var name="tCam" expression="ge(#tAni*#fingerOn-#tTouch,900)*eq(#touchid,40000)" threshold="1">
+	<Trigger>
+		<IntentCommand action="android.media.action.STILL_IMAGE_CAMERA_SECURE" category="android.intent.category.DEFAULT" condition="ge(#tAni*#fingerOn-#tTouch,900)*eq(#touchid,40000)*#BtnVis"/>
+	</Trigger>
+</Var>
+<Var name="tFlash" expression="ge(#tAni*#fingerOn-#tTouch,900)*eq(#touchid,50000)" threshold="1">
+	<Trigger>
+		<IntentCommand action="android.intent.action.MAIN" class="com.coloros.flashlight.LockFlashLightActivity" package="com.coloros.flashlight" condition="ge(#tAni*#fingerOn-#tTouch,900)*eq(#touchid,50000)*#BtnVis"/>
+		<IntentCommand action="android.intent.action.MAIN" class="com.coloros.flashlight.FlashLightActivity" package="com.coloros.flashlight" condition="ge(#tAni*#fingerOn-#tTouch,900)*eq(#touchid,50000)*#BtnVis"/>
+		<IntentCommand action="android.intent.action.MAIN" class="com.oppo.flashlight.FlashLightActivity" package="com.oppo.flashlight" condition="ge(#tAni*#fingerOn-#tTouch,900)*eq(#touchid,50000)*#BtnVis"/>
+	</Trigger>
+</Var>
+
+<Var name="lineY">
+	<VariableAnimation>
+		<AniFrame value="0" time="0"/>
+		<AniFrame value="-42" time="380"/>
+		<AniFrame value="-42" time="550"/>
+		<AniFrame value="0" time="1550"/>
+		<AniFrame value="0" time="4000"/>
+	</VariableAnimation>
+</Var>
+<Var name="TxtY">
+	<VariableAnimation>
+		<AniFrame value="0" time="0"/>
+		<AniFrame value="-70" time="1550"/>
+		<AniFrame value="-70" time="4000"/>
+	</VariableAnimation>
+</Var>
+<Var name="TxtA">
+	<VariableAnimation>
+		<AniFrame value="0" time="0"/>
+		<AniFrame value="255" time="1850"/>
+		<AniFrame value="0" time="2150"/>
+		<AniFrame value="0" time="4000"/>
+	</VariableAnimation>
+</Var>
+
+	<!-- 优化浅色壁纸下状态栏显示 -->
+	   <Image src="src/mask.png" w="1080" h="2400" x="0" y="0"/>
+
+<Button h="#screen_height" w="#screen_width"> 
+<Triggers> 
+<Trigger action="up"> 
+<ExternCommand command="unlock" condition="gt(#touch_begin_y-#touch_y,440)"/> 
+</Trigger> 
+</Triggers> 
+</Button> 
+<SupportPictorialButton w="1080" h="#screen_height">
+	<Triggers>
+		<Trigger action="up">
+			<IntentCommand action="com.heytap.pictorial.action.START_PICTURE_MODE" category="android.intent.category.DEFAULT" package="com.heytap.pictorial" class="com.heytap.pictorial.ui.slide.PictorialSlideActivity" condition="gt(#touch_begin_x-#touch_x,250)"/>
+		</Trigger>
+	</Triggers>
+</SupportPictorialButton></Lockscreen>

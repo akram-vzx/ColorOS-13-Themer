@@ -14,3 +14,9 @@ Each digit (slot 1..4, value d) is baked 3 times: left / middle (average) / righ
 (file `time_{slot}{digit}{copy}.png`, copy 0 left, 1 middle, 2 right; the dot is `time_dot_{copy}.png`).
 The manifest picks the copy from the real x of the slot. The glass is rendered over the normal wallpaper at the real
 position (full 1080x2400 resolution) and the rectangle is cropped. `t*.png` highlight images are not used any more.
+
+## v3
+- The glass only exists where the PNG mask is white (the digit template); the wallpaper is erased from the capture.
+- Shadow is drawn outside the glass (never under it); every baked PNG has a 32px transparent margin for it.
+- Bake renders at 2x2 super-sampling (SSAA 4x) and box-filters back down; constant `Design.BAKE_SS`.
+- The manifest fade-in replays on screen-on through `ExternalCommands / resume`; the rise animation was removed.

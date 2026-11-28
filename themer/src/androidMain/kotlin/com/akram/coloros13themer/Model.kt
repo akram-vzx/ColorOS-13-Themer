@@ -38,7 +38,7 @@ class AppModel(val ctx: Context) {
     var loaded: Loaded? by mutableStateOf(null)
     var busy by mutableStateOf(false)
     var message by mutableStateOf("")
-    var groups: List<List<BakeItem>> = emptyList()
+    var groups: List<BakeGroup> = emptyList()
     var savedName = "lockstyle"
     var resultText by mutableStateOf("")
 
@@ -108,13 +108,10 @@ class AppModel(val ctx: Context) {
         fun decode(rel: String): Bitmap? =
             ls.bytes(rel)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
 
-        val masks = (0..9).map { decode("time/time_$it.png") ?: error("time/time_$it.png is missing in the zip") }
-        val dotMask = decode("time/time_dot.png") ?: error("time/time_dot.png is missing in the zip")
-        val digits = masks.map { buildDigitSdf(it) }
-        val dot = buildDigitSdf(dotMask)
-        masks.forEach { it.recycle() }
-        dotMask.recycle()
-        val refDim = 2f * (digits.map { it.maxInside } + dot.maxInside).max()
+        val masks = (0..9).map { decode("time/time_$it.png") ?: error("time/time_$it.png is missing in the zip") } +
+            (decode("time/time_dot.png") ?: error("time/time_dot.png is missing in the zip"))
+        val sdfs = masks.map { buildDigitSdf(it, 1) }
+        val refDim = 2f * sdfs.maxOf { it.maxInside }
 
         val bgBmp: Bitmap = if (hasCustomBg && bgFile.exists()) {
             BitmapFactory.decodeFile(bgFile.path)
@@ -152,13 +149,20 @@ class AppModel(val ctx: Context) {
             symFlash = symFlash.asImageBitmap(),
             symCameraBmp = symCam,
             symFlashBmp = symFlash,
-            digits = digits,
-            dot = dot,
+            masks = masks,
+            sdfs = sdfs,
             refDim = refDim,
             fontFamily = family
         )
-        val ranges = clockRanges(assets.widths, dot.w)
+        val ranges = clockRanges(assets.widths, assets.dot.w)
         Loaded(assets, bgBmp, bg1Bmp, ranges)
+    }
+
+    /** Distance fields at the bake super-sampling scale (built just before the bake). */
+    suspend fun bakeSdfs(a: SceneAssets): Map<Int, DigitSdf> = withContext(Dispatchers.Default) {
+        val out = HashMap<Int, DigitSdf>()
+        a.masks.forEachIndexed { i, mask -> out[i] = buildDigitSdf(mask, Design.BAKE_SS) }
+        out
     }
 
     /** Builds the zip from the baked PNGs and stores it in Download/liquid glass. */

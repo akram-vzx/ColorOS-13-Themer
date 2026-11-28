@@ -77,31 +77,44 @@ fun BackdropEffectScope.commonGlassEffects(p: GlassParams, ui: Float) {
 /**
  * Lens refraction shaped like a digit. Same maths as the library's rounded-rect lens
  * (circleMap falloff, depth effect, dispersion) but the signed distance comes from the glyph.
- * The shader also masks the result with the glyph and draws the angular highlight rim.
+ * The shader masks the result with the glyph (the white part of the PNG = the template),
+ * draws the angular highlight rim inside and the shadow outside (never under the glass).
+ * [ui] = px per "dp", [scale] = super-sampling factor (1 preview, 2 bake).
  */
-fun BackdropEffectScope.digitLens(sdf: DigitSdf, p: GlassParams, ui: Float, refDim: Float) {
+fun BackdropEffectScope.digitLens(sdf: DigitSdf, p: GlassParams, ui: Float, refDim: Float, scale: Float) {
     if (!isRuntimeShaderSupported()) return
-    val height = (p.refractionHeight * refDim * 0.5f).coerceAtLeast(0.001f)
-    val amount = p.refractionAmount * refDim
+    val ref = refDim * scale
+    val height = (p.refractionHeight * ref * 0.5f).coerceAtLeast(0.001f)
+    val amount = p.refractionAmount * ref
     if (padding > 0f) {
         padding = (padding - height).coerceAtLeast(0f)
     }
     val pad = padding
     val hlAlpha = (0.5f * p.highlightStrength).coerceIn(0f, 1f)
-    val negAlpha = (0.5f * p.negHighlight).coerceIn(0f, 1f)
+    val shAlpha = (0.5f * p.shadowStrength).coerceIn(0f, 1f) * p.shadowOpacity.coerceIn(0f, 1f)
     val angle = (p.highlightAngle * PI / 180.0).toFloat()
+    val hlWidth = 0.5f * ui * p.highlightWidth.coerceAtLeast(0.1f)
+    val shReach = (2f + p.shadowBlur.coerceIn(0f, 1f) * 14f) * scale
+    val curveR = p.curveSmooth.coerceIn(0f, 1f) * 12f * scale
+    val outlineR = p.cornerSmooth.coerceIn(0f, 1f) * 6f * scale
+    val outlineThr = p.cornerThreshold.coerceIn(0f, 1f) * 1.5f * scale
     runtimeShaderEffect("DigitLens", DigitLensShader, "content") {
         asAndroidRuntimeShader().setInputBuffer("sdfTex", sdf.shader)
-        setFloatUniform("texSize", sdf.w.toFloat(), sdf.h.toFloat())
+        setFloatUniform("texSize", sdf.texW.toFloat(), sdf.texH.toFloat())
+        setFloatUniform("glyphSize", sdf.w.toFloat(), sdf.h.toFloat())
         setFloatUniform("offset", -pad, -pad)
         setFloatUniform("refractionHeight", height)
         setFloatUniform("refractionAmount", -amount)
         setFloatUniform("depthEffect", 1f)
         setFloatUniform("chromatic", if (p.chromatic > 0f) 1f else 0f)
-        setFloatUniform("hlWidth", 0.5f * ui)
+        setFloatUniform("hlWidth", hlWidth)
         setFloatUniform("hlAlpha", hlAlpha)
         setFloatUniform("hlAngle", angle)
-        setFloatUniform("negAlpha", negAlpha)
+        setFloatUniform("shAlpha", shAlpha)
+        setFloatUniform("shReach", shReach)
+        setFloatUniform("curveR", curveR)
+        setFloatUniform("outlineR", outlineR)
+        setFloatUniform("outlineThr", outlineThr)
     }
 }
 
@@ -109,6 +122,7 @@ private const val DigitLensShader = """
 uniform shader content;
 uniform shader sdfTex;
 uniform float2 texSize;
+uniform float2 glyphSize;
 uniform float2 offset;
 uniform float refractionHeight;
 uniform float refractionAmount;
@@ -117,7 +131,11 @@ uniform float chromatic;
 uniform float hlWidth;
 uniform float hlAlpha;
 uniform float hlAngle;
-uniform float negAlpha;
+uniform float shAlpha;
+uniform float shReach;
+uniform float curveR;
+uniform float outlineR;
+uniform float outlineThr;
 
 float circleMap(float x) {
     return 1.0 - sqrt(1.0 - x * x);
@@ -128,30 +146,73 @@ float2 safeNorm(float2 v) {
     return l > 0.00001 ? v / l : float2(0.0, 0.0);
 }
 
+float sdAt(float2 q) {
+    return sdfTex.eval(q).r;
+}
+
+// 3x3 gaussian-like average of the distance field with radius r (r = 0 -> plain sample)
+float sdSm(float2 q, float r) {
+    float s = sdAt(q);
+    if (r < 0.01) {
+        return s;
+    }
+    float d = r * 0.7071;
+    s += sdAt(q + float2(r, 0.0)) + sdAt(q + float2(-r, 0.0));
+    s += sdAt(q + float2(0.0, r)) + sdAt(q + float2(0.0, -r));
+    s += sdAt(q + float2(d, d)) + sdAt(q + float2(-d, d));
+    s += sdAt(q + float2(d, -d)) + sdAt(q + float2(-d, -d));
+    return s / 9.0;
+}
+
 half4 main(float2 coord) {
     float2 p = coord + offset;
     if (p.x < 0.0 || p.y < 0.0 || p.x >= texSize.x || p.y >= texSize.y) {
         return half4(0.0);
     }
-    half4 t = sdfTex.eval(p);
-    float sd = t.r;
-    float cov = clamp(0.5 - sd, 0.0, 1.0);
-    if (cov <= 0.0) {
-        return half4(0.0);
-    }
-    float2 n = float2(t.g, t.b);
-    float2 halfSize = texSize * 0.5;
-    float2 centered = p - halfSize;
 
-    float insideDist = max(-sd, 0.0);
+    // ---- outline (what is glass and what is not) ----
+    float sdRaw = sdAt(p);
+    float sdO = sdRaw;
+    if (outlineR > 0.01) {
+        float sm = sdSm(p, outlineR);
+        float dev = abs(sm - sdRaw);
+        float m = smoothstep(outlineThr, outlineThr + 0.75, dev);
+        sdO = mix(sdRaw, sm, m);
+    }
+    float cov = clamp(0.5 - sdO, 0.0, 1.0);
+
+    // ---- smoothed distance + normal (for the lens, highlight and shadow) ----
+    float sdL = sdSm(p, curveR);
+    float e = max(curveR, 1.0);
+    float2 gr = float2(
+        sdSm(p + float2(e, 0.0), curveR) - sdSm(p - float2(e, 0.0), curveR),
+        sdSm(p + float2(0.0, e), curveR) - sdSm(p - float2(0.0, e), curveR)
+    );
+    float2 n = safeNorm(gr);
+
+    // ---- shadow: outside the glass only, attached to the edge ----
+    float shadowA = 0.0;
+    if (shAlpha > 0.0 && sdO > -0.75) {
+        float prof = 1.0 - smoothstep(0.0, shReach, max(sdO, 0.0));
+        float2 L2 = float2(cos(hlAngle - 1.5707963), sin(hlAngle - 1.5707963));
+        shadowA = clamp(shAlpha * abs(dot(n, L2)) * prof, 0.0, 1.0) * (1.0 - cov);
+    }
+    if (cov <= 0.0) {
+        return half4(0.0, 0.0, 0.0, half(shadowA));
+    }
+
+    // ---- glass ----
+    float2 centered = p - texSize * 0.5;
+    float2 halfG = glyphSize * 0.5;
+    float insideDist = max(-sdL, 0.0);
     float2 refrCoord = coord;
     float2 disp = float2(0.0, 0.0);
     if (insideDist < refractionHeight) {
         float d = circleMap(1.0 - insideDist / refractionHeight) * refractionAmount;
-        float2 depthDir = safeNorm(centered / halfSize);
+        float2 depthDir = safeNorm(centered / halfG);
         float2 grad = safeNorm(n + depthEffect * depthDir);
         refrCoord = coord + d * grad;
-        float dispersionIntensity = (centered.x * centered.y) / (halfSize.x * halfSize.y);
+        float dispersionIntensity = (centered.x * centered.y) / (halfG.x * halfG.y);
         disp = d * grad * dispersionIntensity;
     }
 
@@ -172,18 +233,14 @@ half4 main(float2 coord) {
         color = content.eval(refrCoord);
     }
 
-    // angular highlight rim (Plus blend), strongest on the edges facing / opposite to the light
+    // angular highlight rim inside the glass (Plus blend)
     float hw = max(hlWidth, 0.5);
-    float band = clamp(1.0 - abs(sd + hw * 0.5) / (hw * 0.5 + 0.75), 0.0, 1.0);
+    float band = clamp(1.0 - abs(sdO + hw * 0.5) / (hw * 0.5 + 0.75), 0.0, 1.0);
     float2 L = float2(cos(hlAngle), sin(hlAngle));
     float hi = hlAlpha * abs(dot(n, L)) * band;
     color.rgb = min(color.rgb + half3(hi), half3(1.0));
 
-    // negative highlight: dark rim, its light direction is perpendicular to the main one
-    float2 L2 = float2(cos(hlAngle - 1.5707963), sin(hlAngle - 1.5707963));
-    float lo = clamp(negAlpha * abs(dot(n, L2)) * band, 0.0, 1.0);
-    color.rgb = color.rgb * half(1.0 - lo);
-
-    return color * half(cov);
+    // glass over its own shadow (the shadow is only outside, so they never overlap)
+    return half4(color.rgb * half(cov), half(cov + shadowA));
 }
 """

@@ -35,7 +35,7 @@
 
 @@PICKVARS@@
 
-<!-- Intro animation: 1s, progress 0 -> 1 -->
+<!-- Fade-in animation: 1s, progress 0 -> 1 -->
 <Var name="ckAni">
 	<VariableAnimation>
 		<AniFrame value="0" time="0"/>
@@ -47,3 +47,9 @@
 <!-- Sine ease-out = sin(pi/2*p), written as a polynomial (error < 0.00001). If sin() works on your device you can use: sin(1.5707963*#ckAni) -->
 <Var name="ckEase" expression="min(#ckAni*(1.5707963-#ckP2*(0.6459641-#ckP2*(0.0796926-#ckP2*(0.0046817-#ckP2*0.0001605)))),1)"/>
 
+<!-- Replay the fade-in every time the lock screen is shown again (screen on) -->
+<ExternalCommands>
+	<Trigger action="resume">
+		<Command target="ckAni.animation" value="play"/>
+	</Trigger>
+</ExternalCommands>

@@ -20,6 +20,12 @@ object Design {
 
     const val ICON_SIZE = 140          // size shown on the lock screen
     const val ICON_FILE = 160          // size of the symbol PNG files (camera_t / flash_t)
+
+    /** Transparent margin around every baked glass PNG (room for the shadow). */
+    const val PAD = 32
+
+    /** Bake super-sampling per axis: 2 -> 4 samples per pixel (SSAA 4x). */
+    const val BAKE_SS = 2
     const val ICON_Y = SCREEN_H - 217  // #sh-217
     const val CAMERA_X = SCREEN_W - 207
     const val FLASH_X = 207
@@ -39,8 +45,13 @@ class GlassParams {
     var highlightAngle by mutableFloatStateOf(90f)
     /** 0..2 */
     var highlightStrength by mutableFloatStateOf(1f)
-    /** 0..2, dark rim, its angle is always highlightAngle - 90 */
-    var negHighlight by mutableFloatStateOf(0f)
+    /** 0..2 multiplier of the highlight line width, 1 = default */
+    var highlightWidth by mutableFloatStateOf(1f)
+    /** 0..2 shadow strength (outside the glass), its angle is always highlightAngle - 90 */
+    var shadowStrength by mutableFloatStateOf(0f)
+    /** 0..1 -> shadow reach 2..16 px */
+    var shadowBlur by mutableFloatStateOf(0.3f)
+    var shadowOpacity by mutableFloatStateOf(1f)
     /** 0..2 */
     var tintBlend by mutableFloatStateOf(0f)
     /** 0..1 hue. */
@@ -53,6 +64,12 @@ class GlassParams {
     var vibrance by mutableFloatStateOf(0.5f)
 
     // ---- other ----
+    /** smoothing of the curves used by the refraction (removes small artefacts), 0..1 -> 0..12 px */
+    var curveSmooth by mutableFloatStateOf(0.15f)
+    /** smoothing of the outer (jagged) corners of the glass outline, 0..1 -> 0..6 px */
+    var cornerSmooth by mutableFloatStateOf(0f)
+    /** which corners are smoothed: only those whose jaggedness is above this, 0..1 */
+    var cornerThreshold by mutableFloatStateOf(0.5f)
     var dateHue by mutableFloatStateOf(0.58f)
     /** -1 black .. 0 pure colour .. 1 white (default white) */
     var dateTone by mutableFloatStateOf(1f)
@@ -62,7 +79,9 @@ class GlassParams {
         val d = GlassParams()
         blur = d.blur; refractionHeight = d.refractionHeight; refractionAmount = d.refractionAmount
         chromatic = d.chromatic; luminance = d.luminance
-        highlightAngle = d.highlightAngle; highlightStrength = d.highlightStrength; negHighlight = d.negHighlight
+        highlightAngle = d.highlightAngle; highlightStrength = d.highlightStrength; highlightWidth = d.highlightWidth
+        shadowStrength = d.shadowStrength; shadowBlur = d.shadowBlur; shadowOpacity = d.shadowOpacity
+        curveSmooth = d.curveSmooth; cornerSmooth = d.cornerSmooth; cornerThreshold = d.cornerThreshold
         tintBlend = d.tintBlend; tintHue = d.tintHue; tintTone = d.tintTone; tintMode = d.tintMode
         vibrance = d.vibrance
         dateHue = d.dateHue; dateTone = d.dateTone; dateAlpha = d.dateAlpha
@@ -76,7 +95,13 @@ class GlassParams {
         luminance = p.getFloat("lum", luminance)
         highlightAngle = p.getFloat("hla2", highlightAngle)
         highlightStrength = p.getFloat("hls", highlightStrength)
-        negHighlight = p.getFloat("nhl", negHighlight)
+        highlightWidth = p.getFloat("hw", highlightWidth)
+        shadowStrength = p.getFloat("nhl", shadowStrength)
+        shadowBlur = p.getFloat("sb", shadowBlur)
+        shadowOpacity = p.getFloat("so", shadowOpacity)
+        curveSmooth = p.getFloat("cs2", curveSmooth)
+        cornerSmooth = p.getFloat("cos", cornerSmooth)
+        cornerThreshold = p.getFloat("cth", cornerThreshold)
         tintBlend = p.getFloat("tb", tintBlend)
         tintHue = p.getFloat("th", tintHue)
         tintTone = p.getFloat("tt", tintTone)
@@ -96,7 +121,13 @@ class GlassParams {
             .putFloat("lum", luminance)
             .putFloat("hla2", highlightAngle)
             .putFloat("hls", highlightStrength)
-            .putFloat("nhl", negHighlight)
+            .putFloat("hw", highlightWidth)
+            .putFloat("nhl", shadowStrength)
+            .putFloat("sb", shadowBlur)
+            .putFloat("so", shadowOpacity)
+            .putFloat("cs2", curveSmooth)
+            .putFloat("cos", cornerSmooth)
+            .putFloat("cth", cornerThreshold)
             .putFloat("tb", tintBlend)
             .putFloat("th", tintHue)
             .putFloat("tt", tintTone)
@@ -111,3 +142,6 @@ class GlassParams {
 
 /** Factory defaults (used by the double-tap reset of every slider). */
 val GlassDefaults = GlassParams()
+
+/** Highlight strength of the shortcuts: 0.75 when the clock is at 1.0, 1.2 when the clock is at 2.0. */
+fun shortcutHighlight(s: Float): Float = if (s <= 1f) 0.75f * s else 0.75f + 0.45f * (s - 1f)

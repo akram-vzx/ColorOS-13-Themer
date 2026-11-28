@@ -173,7 +173,10 @@ fun EditPanel(p: GlassParams, modifier: Modifier = Modifier) {
         SliderRow("Luminance", p.luminance, 0f..1f, "%.2f".format(p.luminance), d.luminance, mid = 0.5f) { p.luminance = it }
         SliderRow("Highlight direction", p.highlightAngle, 0f..360f, "%d°".format(p.highlightAngle.toInt()), d.highlightAngle) { p.highlightAngle = it }
         SliderRow("Highlight strength", p.highlightStrength, 0f..2f, "%.2f".format(p.highlightStrength), d.highlightStrength) { p.highlightStrength = it }
-        SliderRow("Negative highlight strength", p.negHighlight, 0f..2f, "%.2f".format(p.negHighlight), d.negHighlight) { p.negHighlight = it }
+        SliderRow("Highlight width", p.highlightWidth, 0f..2f, "%.2f".format(p.highlightWidth), d.highlightWidth, mid = 1f) { p.highlightWidth = it }
+        SliderRow("Shadow strength", p.shadowStrength, 0f..2f, "%.2f".format(p.shadowStrength), d.shadowStrength) { p.shadowStrength = it }
+        SliderRow("Shadow blur", p.shadowBlur, 0f..1f, "%.2f".format(p.shadowBlur), d.shadowBlur) { p.shadowBlur = it }
+        SliderRow("Shadow opacity", p.shadowOpacity, 0f..1f, "%.2f".format(p.shadowOpacity), d.shadowOpacity) { p.shadowOpacity = it }
         SliderRow("Vibrance", p.vibrance, 0f..1f, "%.2f".format(p.vibrance), d.vibrance, mid = 0.5f) { p.vibrance = it }
         SliderRow("Tint blend", p.tintBlend, 0f..2f, "%.2f".format(p.tintBlend), d.tintBlend) { p.tintBlend = it }
         Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -191,7 +194,11 @@ fun EditPanel(p: GlassParams, modifier: Modifier = Modifier) {
 fun OtherPanel(p: GlassParams, onResetAll: () -> Unit, modifier: Modifier = Modifier) {
     val d = GlassDefaults
     Column(modifier) {
-        Label("Date", 15, bold = true, modifier = Modifier.padding(bottom = 4.dp))
+        Label("Glass shape", 15, bold = true, modifier = Modifier.padding(bottom = 4.dp))
+        SliderRow("Curve smoothing", p.curveSmooth, 0f..1f, "%.2f".format(p.curveSmooth), d.curveSmooth) { p.curveSmooth = it }
+        SliderRow("Outer corner smoothing", p.cornerSmooth, 0f..1f, "%.2f".format(p.cornerSmooth), d.cornerSmooth) { p.cornerSmooth = it }
+        SliderRow("Corner threshold", p.cornerThreshold, 0f..1f, "%.2f".format(p.cornerThreshold), d.cornerThreshold) { p.cornerThreshold = it }
+        Label("Date", 15, bold = true, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
         SliderRow("Date color", p.dateHue, 0f..1f, "%d°".format((p.dateHue * 360).toInt()), d.dateHue, brush = HueBrush) { p.dateHue = it }
         SliderRow("Date tone (black / white)", p.dateTone, -1f..1f, "%.2f".format(p.dateTone), d.dateTone, brush = toneBrush(p.dateHue), mid = 0f) { p.dateTone = it }
         SliderRow("Date opacity", p.dateAlpha, 0f..1f, "%.2f".format(p.dateAlpha), d.dateAlpha) { p.dateAlpha = it }

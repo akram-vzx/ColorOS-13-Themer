@@ -12,21 +12,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
@@ -38,6 +39,8 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 class SceneAssets(
@@ -48,57 +51,66 @@ class SceneAssets(
     val symFlash: ImageBitmap,
     val symCameraBmp: Bitmap,
     val symFlashBmp: Bitmap,
-    /** index 0..9 */
-    val digits: List<DigitSdf>,
-    val dot: DigitSdf,
+    /** the white-on-transparent masks of time_0 .. time_9 (index 0..9) and time_dot (index 10) */
+    val masks: List<Bitmap>,
+    /** distance fields (scale 1) of the same glyphs, index 0..9 and 10 = dot */
+    val sdfs: List<DigitSdf>,
     /** reference "minimum dimension" of a glyph (twice the thickest stroke radius) */
     val refDim: Float,
     val fontFamily: FontFamily?
 ) {
-    val widths: IntArray = IntArray(10) { digits[it].w }
+    val digits: List<DigitSdf> get() = sdfs.subList(0, 10)
+    val dot: DigitSdf get() = sdfs[10]
+    val widths: IntArray = IntArray(10) { sdfs[it].w }
 }
 
-/** One glass digit: the lens uses the glyph as its shape. */
+/**
+ * One glass digit. The box is the glyph + [Design.PAD] px of margin on every side (room for the shadow),
+ * the glass itself only exists where the PNG mask is white.
+ */
 @Composable
 fun GlassDigit(sdf: DigitSdf, backdrop: Backdrop, p: GlassParams, refDim: Float, modifier: Modifier = Modifier) {
+    val sc = sdf.scale.toFloat()
     Box(
         modifier
-            .requiredSize(sdf.w.dp, sdf.h.dp)
+            .requiredSize(sdf.texW.dp, sdf.texH.dp)
             .drawPlainBackdrop(
                 backdrop = backdrop,
                 shape = { RectangleShape },
                 effects = {
-                    commonGlassEffects(p, Design.UI_SCALE)
-                    digitLens(sdf, p, Design.UI_SCALE, refDim)
+                    commonGlassEffects(p, Design.UI_SCALE * sc)
+                    digitLens(sdf, p, Design.UI_SCALE * sc, refDim, sc)
                 }
             )
     )
 }
 
-private const val NegCircleShader = """
+private const val CircleShadowShader = """
 uniform float2 size;
-uniform float width;
+uniform float radius;
+uniform float reach;
 uniform float alpha;
 uniform float angle;
 
 half4 main(float2 coord) {
     float2 c = coord - size * 0.5;
-    float r = size.x * 0.5;
     float len = length(c);
-    float sd = len - r;
+    float sd = len - radius;
+    if (sd <= -0.75) {
+        return half4(0.0);
+    }
     float2 n = len > 0.0001 ? c / len : float2(0.0, 0.0);
-    float hw = max(width, 0.5);
-    float band = clamp(1.0 - abs(sd + hw * 0.5) / (hw * 0.5 + 0.75), 0.0, 1.0);
+    float cov = clamp(0.5 - sd, 0.0, 1.0);
+    float prof = 1.0 - smoothstep(0.0, reach, max(sd, 0.0));
     float2 L = float2(cos(angle), sin(angle));
-    float k = clamp(alpha * abs(dot(n, L)) * band, 0.0, 1.0);
-    return half4(0.0, 0.0, 0.0, k);
+    float k = clamp(alpha * abs(dot(n, L)) * prof, 0.0, 1.0) * (1.0 - cov);
+    return half4(0.0, 0.0, 0.0, half(k));
 }
 """
 
-/** One glass circle (library lens + angular highlight + dark "negative" highlight). [ui] = px per "dp". */
+/** The glass circle of the library (lens + angular highlight). [diameter] px, [ui] = px per "dp". */
 @Composable
-fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
-    val negShader = remember { RuntimeShader(NegCircleShader) }
+private fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
     Box(
         modifier
             .requiredSize(diameter.dp, diameter.dp)
@@ -117,26 +129,45 @@ fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassParams, mo
                 },
                 highlight = {
                     Highlight(
-                        width = (0.5f * ui).dp,
+                        width = (0.5f * ui * p.highlightWidth.coerceAtLeast(0.1f)).dp,
                         style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = (0.5f * p.highlightStrength).coerceIn(0f, 1f)),
+                            color = Color.White.copy(alpha = (0.5f * shortcutHighlight(p.highlightStrength)).coerceIn(0f, 1f)),
                             angle = p.highlightAngle
                         )
                     )
                 },
-                shadow = null,
-                onDrawSurface = {
-                    val a = (0.5f * p.negHighlight).coerceIn(0f, 1f)
-                    if (a > 0.001f) {
-                        negShader.setFloatUniform("size", size.width, size.height)
-                        negShader.setFloatUniform("width", 0.5f * ui)
-                        negShader.setFloatUniform("alpha", a)
-                        negShader.setFloatUniform("angle", ((p.highlightAngle - 90f) * PI / 180.0).toFloat())
-                        drawRect(ShaderBrush(negShader))
-                    }
-                }
+                shadow = null
             )
     )
+}
+
+/**
+ * A shortcut circle: the shadow is drawn behind (outside the circle only), the glass on top.
+ * The item is (140 + 2 * PAD) * [s] px wide. [s] = super-sampling (1 preview, 2 bake).
+ */
+@Composable
+fun CircleItem(s: Int, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
+    val dd = Design.ICON_SIZE * s
+    val pad = Design.PAD * s
+    val total = dd + 2 * pad
+    val shader = remember { RuntimeShader(CircleShadowShader) }
+    Box(
+        modifier
+            .requiredSize(total.dp, total.dp)
+            .drawBehind {
+                val a = (0.5f * p.shadowStrength).coerceIn(0f, 1f) * p.shadowOpacity.coerceIn(0f, 1f)
+                if (a > 0.001f) {
+                    shader.setFloatUniform("size", size.width, size.height)
+                    shader.setFloatUniform("radius", dd / 2f)
+                    shader.setFloatUniform("reach", (2f + p.shadowBlur.coerceIn(0f, 1f) * 14f) * s)
+                    shader.setFloatUniform("alpha", a)
+                    shader.setFloatUniform("angle", ((p.highlightAngle - 90f) * PI / 180.0).toFloat())
+                    drawRect(ShaderBrush(shader))
+                }
+            }
+    ) {
+        GlassCircle(dd, Design.UI_SCALE * s, backdrop, p, Modifier.offset(pad.dp, pad.dp))
+    }
 }
 
 /** The whole lock screen, 1080x2400 px (the caller provides Density(1f)). */
@@ -145,17 +176,18 @@ fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: 
     val backdrop = rememberLayerBackdrop()
     val sw = Design.SCREEN_W
     val sh = Design.SCREEN_H
+    val pd = Design.PAD
     Box(Modifier.requiredSize(sw.dp, sh.dp)) {
         Image(a.bg, null, Modifier.requiredSize(sw.dp, sh.dp).layerBackdrop(backdrop))
 
         // clock
         val pos = clockLayout(a.widths, a.dot.w, hour, minute)
-        val y = Design.CLOCK_Y
-        GlassDigit(a.digits[hour / 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x1.roundToInt(), y) })
-        GlassDigit(a.digits[hour % 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x2.roundToInt(), y) })
-        GlassDigit(a.dot, backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.xd.roundToInt(), y) })
-        GlassDigit(a.digits[minute / 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x3.roundToInt(), y) })
-        GlassDigit(a.digits[minute % 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x4.roundToInt(), y) })
+        val y = Design.CLOCK_Y - pd
+        GlassDigit(a.digits[hour / 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x1.roundToInt() - pd, y) })
+        GlassDigit(a.digits[hour % 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x2.roundToInt() - pd, y) })
+        GlassDigit(a.dot, backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.xd.roundToInt() - pd, y) })
+        GlassDigit(a.digits[minute / 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x3.roundToInt() - pd, y) })
+        GlassDigit(a.digits[minute % 10], backdrop, p, a.refDim, Modifier.offset { IntOffset(pos.x4.roundToInt() - pd, y) })
 
         // overlay + date
         if (a.bg1 != null) {
@@ -178,9 +210,9 @@ fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: 
         // shortcuts
         val d = Design.ICON_SIZE
         val iy = Design.ICON_Y - d / 2
-        GlassCircle(d, Design.UI_SCALE, backdrop, p, Modifier.offset { IntOffset(Design.CAMERA_X - d / 2, iy) })
+        CircleItem(1, backdrop, p, Modifier.offset { IntOffset(Design.CAMERA_X - d / 2 - pd, iy - pd) })
         Image(a.symCamera, null, Modifier.offset { IntOffset(Design.CAMERA_X - d / 2, iy) }.requiredSize(d.dp, d.dp))
-        GlassCircle(d, Design.UI_SCALE, backdrop, p, Modifier.offset { IntOffset(Design.FLASH_X - d / 2, iy) })
+        CircleItem(1, backdrop, p, Modifier.offset { IntOffset(Design.FLASH_X - d / 2 - pd, iy - pd) })
         Image(a.symFlash, null, Modifier.offset { IntOffset(Design.FLASH_X - d / 2, iy) }.requiredSize(d.dp, d.dp))
         if (a.navbar != null) {
             val nw = a.navbar.width
@@ -193,31 +225,69 @@ fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: 
     }
 }
 
-/** What a baked image contains. */
+/** What a baked image contains. [index] 0..9 = digit, 10 = dot. */
 sealed class BakeKind {
-    class Digit(val sdf: DigitSdf) : BakeKind()
+    class Digit(val index: Int) : BakeKind()
     object Circle : BakeKind()
 }
 
-/** One PNG to produce: the glass sits exactly at (x, y) of the real lock screen and that rectangle is cropped. */
+/** One PNG to produce: (x, y, w, h) is its rectangle on the real lock screen (1x pixels, margin included). */
 class BakeItem(val kind: BakeKind, val name: String, val x: Int, val y: Int, val w: Int, val h: Int)
 
+/** Items that do not overlap: they are rendered and captured together. (rx, ry, rw, rh) = their bounding box. */
+class BakeGroup(val items: List<BakeItem>) {
+    val rx: Int = items.minOf { it.x }
+    val ry: Int = items.minOf { it.y }
+    val rw: Int = items.maxOf { it.x + it.w } - rx
+    val rh: Int = items.maxOf { it.y + it.h } - ry
+}
+
 /**
- * The real lock screen background with a few glass items on top (non overlapping rectangles).
- * Same composables, same coordinates as the preview -> the crop is the exact glass seen in the preview.
+ * The part of the real lock screen that holds [g], rendered [s] times bigger (super-sampling).
+ * The wallpaper is only used as the backdrop of the glass: after it is recorded it is erased, so that the
+ * capture only contains the glass (+ shadow) with real transparency around the digit template.
  */
 @Composable
-fun BakeScene(a: SceneAssets, p: GlassParams, items: List<BakeItem>) {
+fun BakeScene(a: SceneAssets, p: GlassParams, sdfs: Map<Int, DigitSdf>, g: BakeGroup, s: Int) {
     val backdrop = rememberLayerBackdrop()
-    val sw = Design.SCREEN_W
-    val sh = Design.SCREEN_H
-    Box(Modifier.requiredSize(sw.dp, sh.dp)) {
-        Image(a.bg, null, Modifier.requiredSize(sw.dp, sh.dp).layerBackdrop(backdrop))
-        for (item in items) {
-            val m = Modifier.offset { IntOffset(item.x, item.y) }
+    val w = g.rw * s
+    val h = g.rh * s
+    Box(Modifier.requiredSize(w.dp, h.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Box(
+            Modifier
+                .requiredSize(w.dp, h.dp)
+                .layerBackdrop(backdrop)
+                .drawBehind {
+                    val sx = max(g.rx, 0)
+                    val sy = max(g.ry, 0)
+                    val ex = min(g.rx + g.rw, Design.SCREEN_W)
+                    val ey = min(g.ry + g.rh, Design.SCREEN_H)
+                    if (ex > sx && ey > sy) {
+                        drawImage(
+                            a.bg,
+                            srcOffset = IntOffset(sx, sy),
+                            srcSize = IntSize(ex - sx, ey - sy),
+                            dstOffset = IntOffset((sx - g.rx) * s, (sy - g.ry) * s),
+                            dstSize = IntSize((ex - sx) * s, (ey - sy) * s),
+                            filterQuality = FilterQuality.High
+                        )
+                    }
+                }
+        )
+        // erase the visible wallpaper (the backdrop layer above keeps its own copy)
+        Box(
+            Modifier
+                .requiredSize(w.dp, h.dp)
+                .drawBehind { drawRect(Color.Black, blendMode = BlendMode.Clear) }
+        )
+        for (item in g.items) {
+            val m = Modifier.offset { IntOffset((item.x - g.rx) * s, (item.y - g.ry) * s) }
             when (val k = item.kind) {
-                is BakeKind.Digit -> GlassDigit(k.sdf, backdrop, p, a.refDim, m)
-                is BakeKind.Circle -> GlassCircle(item.w, Design.UI_SCALE, backdrop, p, m)
+                is BakeKind.Digit -> {
+                    val sdf = sdfs[k.index]
+                    if (sdf != null) GlassDigit(sdf, backdrop, p, a.refDim, m)
+                }
+                is BakeKind.Circle -> CircleItem(s, backdrop, p, m)
             }
         }
     }

@@ -45,55 +45,68 @@ import kotlin.math.sign
 
 /**
  * Every glass PNG that must be produced, grouped so that the items of one group do not overlap
- * (they can be rendered on the real lock screen at the same time and cropped).
- * Digits: 3 copies per (slot, digit): left / middle (average) / right of the x range where it can appear.
+ * (they are rendered and captured together). Digits: 3 copies per (slot, digit): left / middle (average) / right
+ * of the x range where it can appear. The dot is baked in the same pass as the digit 1 (it takes no space).
  */
-fun planBake(a: SceneAssets, r: ClockRanges): List<List<BakeItem>> {
-    val items = ArrayList<BakeItem>()
+fun planBake(a: SceneAssets, r: ClockRanges): List<BakeGroup> {
+    val pad = Design.PAD
+    val dotSdf = a.dot
     val ic = Design.ICON_SIZE
-    items.add(BakeItem(BakeKind.Circle, "Shortcut/camera_glass.png", Design.CAMERA_X - ic / 2, Design.ICON_Y - ic / 2, ic, ic))
-    items.add(BakeItem(BakeKind.Circle, "Shortcut/flash_glass.png", Design.FLASH_X - ic / 2, Design.ICON_Y - ic / 2, ic, ic))
+    val circles = ArrayList<BakeItem>()
+    val digits = ArrayList<BakeItem>()
+
+    val cs = ic + 2 * pad
+    circles.add(BakeItem(BakeKind.Circle, "Shortcut/camera_glass.png", Design.CAMERA_X - ic / 2 - pad, Design.ICON_Y - ic / 2 - pad, cs, cs))
+    circles.add(BakeItem(BakeKind.Circle, "Shortcut/flash_glass.png", Design.FLASH_X - ic / 2 - pad, Design.ICON_Y - ic / 2 - pad, cs, cs))
+
+    // dot first, then the digit 1 of every slot, then the others -> the dot shares a pass with the 1
     for (p in 0..2) {
-        items.add(
+        digits.add(
             BakeItem(
-                BakeKind.Digit(a.dot), "time/time_dot_$p.png",
-                r.dot.variantX(p).roundToInt(), Design.CLOCK_Y, a.dot.w, a.dot.h
+                BakeKind.Digit(10), "time/time_dot_$p.png",
+                r.dot.variantX(p).roundToInt() - pad, Design.CLOCK_Y - pad, dotSdf.texW, dotSdf.texH
             )
         )
     }
     val slots = mapOf(1 to 0..2, 2 to 0..9, 3 to 0..5, 4 to 0..9)
-    for ((slot, digits) in slots) {
-        for (d in digits) {
+    val order = listOf(1, 0, 2, 3, 4, 5, 6, 7, 8, 9)
+    for (d in order) {
+        for ((slot, ds) in slots) {
+            if (d !in ds) continue
             val range = r.digit[slot * 10 + d] ?: continue
             val sdf = a.digits[d]
             for (p in 0..2) {
-                items.add(
+                digits.add(
                     BakeItem(
-                        BakeKind.Digit(sdf), "time/time_${slot}${d}${p}.png",
-                        range.variantX(p).roundToInt(), Design.CLOCK_Y, sdf.w, sdf.h
+                        BakeKind.Digit(d), "time/time_${slot}${d}${p}.png",
+                        range.variantX(p).roundToInt() - pad, Design.CLOCK_Y - pad, sdf.texW, sdf.texH
                     )
                 )
             }
         }
     }
-    val gap = 2
-    val groups = ArrayList<ArrayList<BakeItem>>()
-    for (item in items) {
-        var placed = false
-        for (g in groups) {
-            val free = g.none { o ->
-                item.x < o.x + o.w + gap && o.x < item.x + item.w + gap &&
-                    item.y < o.y + o.h + gap && o.y < item.y + item.h + gap
+
+    fun pack(items: List<BakeItem>): List<BakeGroup> {
+        val gap = 2
+        val groups = ArrayList<ArrayList<BakeItem>>()
+        for (item in items) {
+            var placed = false
+            for (g in groups) {
+                val free = g.none { o ->
+                    item.x < o.x + o.w + gap && o.x < item.x + item.w + gap &&
+                        item.y < o.y + o.h + gap && o.y < item.y + item.h + gap
+                }
+                if (free) {
+                    g.add(item)
+                    placed = true
+                    break
+                }
             }
-            if (free) {
-                g.add(item)
-                placed = true
-                break
-            }
+            if (!placed) groups.add(arrayListOf(item))
         }
-        if (!placed) groups.add(arrayListOf(item))
+        return groups.map { BakeGroup(it) }
     }
-    return groups
+    return pack(circles) + pack(digits)
 }
 
 fun Bitmap.toPng(): ByteArray {
@@ -102,22 +115,58 @@ fun Bitmap.toPng(): ByteArray {
     return bo.toByteArray()
 }
 
+/** Box filter: every s x s block of the (super-sampled) capture becomes one pixel (premultiplied average). */
+fun downsample(src: Bitmap, s: Int): Bitmap {
+    if (s <= 1) return src
+    val sw = src.width
+    val w = sw / s
+    val h = src.height / s
+    val px = IntArray(sw * src.height)
+    src.getPixels(px, 0, sw, 0, 0, sw, src.height)
+    val out = IntArray(w * h)
+    val n = s * s
+    for (y in 0 until h) for (x in 0 until w) {
+        var a = 0
+        var r = 0
+        var g = 0
+        var b = 0
+        for (dy in 0 until s) {
+            val row = (y * s + dy) * sw + x * s
+            for (dx in 0 until s) {
+                val c = px[row + dx]
+                val ca = c ushr 24
+                a += ca
+                r += ((c shr 16) and 255) * ca
+                g += ((c shr 8) and 255) * ca
+                b += (c and 255) * ca
+            }
+        }
+        if (a == 0) continue
+        val oa = (a + n / 2) / n
+        out[y * w + x] = (oa shl 24) or ((r / a) shl 16) or ((g / a) shl 8) or (b / a)
+    }
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    bmp.setPixels(out, 0, w, 0, 0, w, h)
+    return bmp
+}
+
 /**
- * Puts the glass over the normal wallpaper at its real position, captures the whole 1080x2400
- * screen at full resolution and crops every item. Items that do not overlap share one capture;
- * the PNG compression of the crops runs in parallel on other threads.
+ * Renders the glass over the real wallpaper position at [Design.BAKE_SS] x resolution (SSAA), captures the region,
+ * crops every item, scales it back down and compresses the PNGs in parallel on other threads.
  */
 @Composable
 fun BakeScreen(
     a: SceneAssets,
     p: GlassParams,
-    groups: List<List<BakeItem>>,
+    sdfs: Map<Int, DigitSdf>,
+    groups: List<BakeGroup>,
     onDone: (Map<String, ByteArray>) -> Unit,
     onError: (String) -> Unit
 ) {
+    val ss = Design.BAKE_SS
     var idx by remember { mutableIntStateOf(0) }
     var done by remember { mutableIntStateOf(0) }
-    val total = remember { groups.sumOf { it.size } }
+    val total = remember { groups.sumOf { it.items.size } }
     val layer = rememberGraphicsLayer()
 
     LaunchedEffect(Unit) {
@@ -125,25 +174,27 @@ fun BakeScreen(
             val jobs = ArrayList<Deferred<Pair<String, ByteArray>>>()
             for (i in groups.indices) {
                 idx = i
+                val g = groups[i]
                 repeat(8) { withFrameNanos { } }
                 delay(200)
                 val img = layer.toImageBitmap()
-                val bmp = img.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
-                if (bmp.width != Design.SCREEN_W || bmp.height != Design.SCREEN_H) {
-                    error("capture is ${bmp.width}x${bmp.height}, expected ${Design.SCREEN_W}x${Design.SCREEN_H}")
+                val cap = img.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+                if (cap.width != g.rw * ss || cap.height != g.rh * ss) {
+                    error("capture is ${cap.width}x${cap.height}, expected ${g.rw * ss}x${g.rh * ss}")
                 }
-                for (item in groups[i]) {
-                    val crop = Bitmap.createBitmap(bmp, item.x, item.y, item.w, item.h)
+                for (item in g.items) {
+                    val crop = Bitmap.createBitmap(cap, (item.x - g.rx) * ss, (item.y - g.ry) * ss, item.w * ss, item.h * ss)
                     jobs.add(
                         async(Dispatchers.Default) {
-                            val png = crop.toPng()
+                            val small = downsample(crop, ss)
+                            val png = small.toPng()
                             crop.recycle()
+                            if (small !== crop) small.recycle()
                             item.name to png
                         }
                     )
                 }
-                bmp.recycle()
-                done += groups[i].size
+                done += g.items.size
             }
             val out = HashMap<String, ByteArray>()
             for (j in jobs) {
@@ -156,23 +207,22 @@ fun BakeScreen(
         }
     }
 
-    val items = groups[min(idx, groups.size - 1)]
+    val g = groups[min(idx, groups.size - 1)]
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
-        val k = min(
-            constraints.maxWidth.toFloat() / Design.SCREEN_W,
-            constraints.maxHeight * 0.88f / Design.SCREEN_H
-        )
-        Box(Modifier.align(Alignment.TopStart)) {
+        val gw = g.rw * ss
+        val gh = g.rh * ss
+        val k = min(constraints.maxWidth.toFloat() / gw, constraints.maxHeight * 0.8f / gh)
+        Box(Modifier.align(Alignment.TopStart).padding(top = 24.dp)) {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(
                     Modifier
-                        .fixedScaled(Design.SCREEN_W, Design.SCREEN_H, k)
+                        .fixedScaled(gw, gh, k)
                         .drawWithContent {
                             layer.record { this@drawWithContent.drawContent() }
                             drawLayer(layer)
                         }
                 ) {
-                    key(idx) { BakeScene(a, p, items) }
+                    key(idx) { BakeScene(a, p, sdfs, g, ss) }
                 }
             }
         }

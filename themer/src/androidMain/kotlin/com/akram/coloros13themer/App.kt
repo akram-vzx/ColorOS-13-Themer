@@ -256,10 +256,24 @@ fun BakingHost(model: AppModel) {
         return
     }
     val scope = rememberCoroutineScope()
-    var working by remember { mutableStateOf(true) }
+    var sdfs by remember { mutableStateOf<Map<Int, DigitSdf>?>(null) }
+    LaunchedEffect(Unit) {
+        try {
+            sdfs = model.bakeSdfs(loaded.assets)
+        } catch (e: Throwable) {
+            model.resultText = "فشل تحضير الـ bake:\n$e"
+            model.screen = Screen.Done
+        }
+    }
+    val ready = sdfs
+    if (ready == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Label("Preparing the glass templates ...", 16) }
+        return
+    }
     BakeScreen(
         a = loaded.assets,
         p = model.params,
+        sdfs = ready,
         groups = model.groups,
         onDone = { baked ->
             scope.launch {

@@ -166,6 +166,7 @@ fun EditorScreen(model: AppModel) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val k = min(constraints.maxWidth.toFloat() / Design.SCREEN_W, constraints.maxHeight.toFloat() / Design.SCREEN_H)
+        val panelMax = maxHeight * 0.56f
         Box(Modifier.align(Alignment.TopCenter)) {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(Modifier.fixedScaled(Design.SCREEN_W, Design.SCREEN_H, k)) {
@@ -184,7 +185,7 @@ fun EditorScreen(model: AppModel) {
 
             if (panelOpen) {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = (maxHeight * 0.56f))
+                    Modifier.fillMaxWidth().heightIn(max = panelMax)
                         .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(PanelBg)
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 ) {

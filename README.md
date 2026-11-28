@@ -8,3 +8,9 @@ Flow: choose lockstyle zip (+ optional bg / bg1) -> Start -> edit the live previ
 (the glass is baked into the PNGs) -> `Download/liquid glass/<name>.zip`.
 
 Build: push to GitHub, the workflow builds the APK (Actions artifact + Releases "latest").
+
+## Bake algorithm (v2)
+Each digit (slot 1..4, value d) is baked 3 times: left / middle (average) / right of the x range where it can appear
+(file `time_{slot}{digit}{copy}.png`, copy 0 left, 1 middle, 2 right; the dot is `time_dot_{copy}.png`).
+The manifest picks the copy from the real x of the slot. The glass is rendered over the normal wallpaper at the real
+position (full 1080x2400 resolution) and the rectangle is cropped. `t*.png` highlight images are not used any more.

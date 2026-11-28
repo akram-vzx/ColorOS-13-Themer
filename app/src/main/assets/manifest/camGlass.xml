@@ -1,4 +1,4 @@
-	<!-- Camera: glass + lighting layers normally, original pressed icon (camera_1) while pressed -->
+	<!-- Camera: glass + symbol normally, original pressed icon (camera_1) while pressed -->
 	<Image w="140" h="140" x="1080-207+700*#DeskOB3" y="#sh-217" align="center" alignV="center" alpha="255" pivotX="63" pivotY="63" scale="1+0.15*#touchAni*eq(#touchid,40000)" src="Shortcut/camera_glass.png" visibility="eq(#cameraPressed,0)"/>
 	<Image w="140" h="140" x="1080-207+700*#DeskOB3" y="#sh-217" align="center" alignV="center" alpha="255" pivotX="63" pivotY="63" scale="1+0.15*#touchAni*eq(#touchid,40000)" src="Shortcut/camera_t.png" visibility="eq(#cameraPressed,0)"/>
 	<Image w="140" h="140" x="1080-207+700*#DeskOB3" y="#sh-217" align="center" alignV="center" alpha="255" pivotX="63" pivotY="63" scale="1+0.15*#touchAni*eq(#touchid,40000)" src="Shortcut/camera.png" srcid="gt(#touchAni,0.2)*eq(#touchid,40000)" visibility="#cameraPressed"/>

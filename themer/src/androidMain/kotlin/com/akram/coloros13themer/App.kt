@@ -152,6 +152,7 @@ fun EditorScreen(model: AppModel) {
     }
     val p = model.params
     var panelOpen by remember { mutableStateOf(true) }
+    var showOther by remember { mutableStateOf(false) }
     var askName by remember { mutableStateOf(false) }
     var nameText by remember { mutableStateOf(model.savedName) }
 
@@ -190,13 +191,13 @@ fun EditorScreen(model: AppModel) {
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 ) {
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        EditPanel(p)
+                        if (showOther) OtherPanel(p, onResetAll = { p.reset() }) else EditPanel(p)
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Btn("Reset") { p.reset() }
+                        Btn(if (showOther) "Back" else "Other") { showOther = !showOther }
                         Btn("Files") { model.screen = Screen.Setup }
                         Btn("Save", Modifier.weight(1f), primary = true) { askName = true }
                     }
@@ -232,7 +233,7 @@ fun EditorScreen(model: AppModel) {
                             askName = false
                             model.params.save(model.prefs)
                             model.savedName = nameText.ifBlank { "lockstyle" }
-                            model.sheets = planBake(loaded.assets, p, loaded.avg)
+                            model.groups = planBake(loaded.assets, loaded.ranges)
                             model.screen = Screen.Baking
                         }
                     }
@@ -250,7 +251,7 @@ private fun currentHm(): Int {
 @Composable
 fun BakingHost(model: AppModel) {
     val loaded = model.loaded
-    if (loaded == null || model.sheets.isEmpty()) {
+    if (loaded == null || model.groups.isEmpty()) {
         LaunchedEffect(Unit) { model.screen = Screen.Editor }
         return
     }
@@ -259,7 +260,7 @@ fun BakingHost(model: AppModel) {
     BakeScreen(
         a = loaded.assets,
         p = model.params,
-        sheets = model.sheets,
+        groups = model.groups,
         onDone = { baked ->
             scope.launch {
                 try {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -29,80 +30,70 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import androidx.compose.ui.util.lerp
 import kotlin.math.sign
 
-class SheetPlan(val w: Int, val h: Int, val cells: List<BakeCell>)
-
-/** All glass PNGs that must be produced, packed into sprite sheets that fit into a GPU texture. */
-fun planBake(a: SceneAssets, p: GlassParams, avg: AvgPositions): List<SheetPlan> {
-    val raw = p.luminance * 2f - 1f
-    val l = sign(raw) * raw * raw
-    val blurFactor = if (l > 0f) lerp(1f, 2f, l) else lerp(1f, 0.25f, -l)
-    val blurPx = p.blur * Design.UI_SCALE * blurFactor
-    val circleScale = Design.ICON_FILE.toFloat() / Design.ICON_SIZE
-
-    class Item(val kind: BakeKind, val gw: Int, val gh: Int, val margin: Int)
-
-    val items = ArrayList<Item>()
-    val mDigit = max(32, ceil(blurPx).toInt() + 24)
+/**
+ * Every glass PNG that must be produced, grouped so that the items of one group do not overlap
+ * (they can be rendered on the real lock screen at the same time and cropped).
+ * Digits: 3 copies per (slot, digit): left / middle (average) / right of the x range where it can appear.
+ */
+fun planBake(a: SceneAssets, r: ClockRanges): List<List<BakeItem>> {
+    val items = ArrayList<BakeItem>()
+    val ic = Design.ICON_SIZE
+    items.add(BakeItem(BakeKind.Circle, "Shortcut/camera_glass.png", Design.CAMERA_X - ic / 2, Design.ICON_Y - ic / 2, ic, ic))
+    items.add(BakeItem(BakeKind.Circle, "Shortcut/flash_glass.png", Design.FLASH_X - ic / 2, Design.ICON_Y - ic / 2, ic, ic))
+    for (p in 0..2) {
+        items.add(
+            BakeItem(
+                BakeKind.Digit(a.dot), "time/time_dot_$p.png",
+                r.dot.variantX(p).roundToInt(), Design.CLOCK_Y, a.dot.w, a.dot.h
+            )
+        )
+    }
     val slots = mapOf(1 to 0..2, 2 to 0..9, 3 to 0..5, 4 to 0..9)
-    for ((slot, range) in slots) {
-        for (d in range) {
+    for ((slot, digits) in slots) {
+        for (d in digits) {
+            val range = r.digit[slot * 10 + d] ?: continue
             val sdf = a.digits[d]
-            val x = avg.digit[slot * 10 + d] ?: continue
-            items += Item(BakeKind.Digit(sdf, "time/time_${slot}${d}.png", x), sdf.w, sdf.h, mDigit)
+            for (p in 0..2) {
+                items.add(
+                    BakeItem(
+                        BakeKind.Digit(sdf), "time/time_${slot}${d}${p}.png",
+                        range.variantX(p).roundToInt(), Design.CLOCK_Y, sdf.w, sdf.h
+                    )
+                )
+            }
         }
     }
-    items += Item(BakeKind.Digit(a.dot, "time/time_dot.png", avg.dot), a.dot.w, a.dot.h, mDigit)
-    val mCircle = max(32, ceil(blurPx * circleScale).toInt() + 24)
-    items += Item(
-        BakeKind.Circle("Shortcut/camera_glass.png", Design.CAMERA_X.toFloat(), Design.ICON_Y.toFloat()),
-        Design.ICON_FILE, Design.ICON_FILE, mCircle
-    )
-    items += Item(
-        BakeKind.Circle("Shortcut/flash_glass.png", Design.FLASH_X.toFloat(), Design.ICON_Y.toFloat()),
-        Design.ICON_FILE, Design.ICON_FILE, mCircle
-    )
-
-    val maxW = 3600
-    val maxH = 3600
-    val sheets = ArrayList<SheetPlan>()
-    var cells = ArrayList<BakeCell>()
-    var curX = 0
-    var curY = 0
-    var rowH = 0
-    var sheetW = 0
-    fun flush() {
-        if (cells.isNotEmpty()) {
-            sheets += SheetPlan(max(sheetW, 1), max(curY + rowH, 1), cells)
-        }
-        cells = ArrayList()
-        curX = 0; curY = 0; rowH = 0; sheetW = 0
-    }
+    val gap = 2
+    val groups = ArrayList<ArrayList<BakeItem>>()
     for (item in items) {
-        val cw = item.gw + item.margin * 2
-        val ch = item.gh + item.margin * 2
-        if (curX + cw > maxW) {          // next row
-            curY += rowH
-            curX = 0
-            rowH = 0
+        var placed = false
+        for (g in groups) {
+            val free = g.none { o ->
+                item.x < o.x + o.w + gap && o.x < item.x + item.w + gap &&
+                    item.y < o.y + o.h + gap && o.y < item.y + item.h + gap
+            }
+            if (free) {
+                g.add(item)
+                placed = true
+                break
+            }
         }
-        if (curY + ch > maxH) flush()    // next sheet
-        cells.add(BakeCell(item.kind, curX, curY, cw, ch, item.margin, item.gw, item.gh))
-        curX += cw
-        rowH = max(rowH, ch)
-        sheetW = max(sheetW, curX)
+        if (!placed) groups.add(arrayListOf(item))
     }
-    flush()
-    return sheets
+    return groups
 }
 
 fun Bitmap.toPng(): ByteArray {
@@ -112,67 +103,81 @@ fun Bitmap.toPng(): ByteArray {
 }
 
 /**
- * Renders every sheet (the same composables as the preview, just laid out in a grid),
- * captures it once and slices the PNGs. Shows the sheet scaled down while it works.
+ * Puts the glass over the normal wallpaper at its real position, captures the whole 1080x2400
+ * screen at full resolution and crops every item. Items that do not overlap share one capture;
+ * the PNG compression of the crops runs in parallel on other threads.
  */
 @Composable
 fun BakeScreen(
     a: SceneAssets,
     p: GlassParams,
-    sheets: List<SheetPlan>,
+    groups: List<List<BakeItem>>,
     onDone: (Map<String, ByteArray>) -> Unit,
     onError: (String) -> Unit
 ) {
     var idx by remember { mutableIntStateOf(0) }
+    var done by remember { mutableIntStateOf(0) }
+    val total = remember { groups.sumOf { it.size } }
     val layer = rememberGraphicsLayer()
 
     LaunchedEffect(Unit) {
         try {
-            val results = HashMap<String, ByteArray>()
-            for (i in sheets.indices) {
+            val jobs = ArrayList<Deferred<Pair<String, ByteArray>>>()
+            for (i in groups.indices) {
                 idx = i
-                repeat(10) { withFrameNanos { } }
-                delay(600)
+                repeat(8) { withFrameNanos { } }
+                delay(200)
                 val img = layer.toImageBitmap()
                 val bmp = img.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
-                withContext(Dispatchers.Default) {
-                    for (c in sheets[i].cells) {
-                        val name = when (val k = c.kind) {
-                            is BakeKind.Digit -> k.outName
-                            is BakeKind.Circle -> k.outName
+                if (bmp.width != Design.SCREEN_W || bmp.height != Design.SCREEN_H) {
+                    error("capture is ${bmp.width}x${bmp.height}, expected ${Design.SCREEN_W}x${Design.SCREEN_H}")
+                }
+                for (item in groups[i]) {
+                    val crop = Bitmap.createBitmap(bmp, item.x, item.y, item.w, item.h)
+                    jobs.add(
+                        async(Dispatchers.Default) {
+                            val png = crop.toPng()
+                            crop.recycle()
+                            item.name to png
                         }
-                        val crop = Bitmap.createBitmap(bmp, c.x + c.margin, c.y + c.margin, c.gw, c.gh)
-                        results[name] = crop.toPng()
-                        crop.recycle()
-                    }
+                    )
                 }
                 bmp.recycle()
+                done += groups[i].size
             }
-            onDone(results)
+            val out = HashMap<String, ByteArray>()
+            for (j in jobs) {
+                val (n, b) = j.await()
+                out[n] = b
+            }
+            onDone(out)
         } catch (e: Throwable) {
             onError(e.toString())
         }
     }
 
-    val sp = sheets[min(idx, sheets.size - 1)]
+    val items = groups[min(idx, groups.size - 1)]
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
-        val k = min(constraints.maxWidth.toFloat() / sp.w, constraints.maxHeight * 0.8f / sp.h)
-        Box(Modifier.align(Alignment.TopStart).padding(top = 40.dp)) {
+        val k = min(
+            constraints.maxWidth.toFloat() / Design.SCREEN_W,
+            constraints.maxHeight * 0.88f / Design.SCREEN_H
+        )
+        Box(Modifier.align(Alignment.TopStart)) {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(
                     Modifier
-                        .fixedScaled(sp.w, sp.h, k)
+                        .fixedScaled(Design.SCREEN_W, Design.SCREEN_H, k)
                         .drawWithContent {
                             layer.record { this@drawWithContent.drawContent() }
                             drawLayer(layer)
                         }
                 ) {
-                    BakeSheet(a, p, sp.cells, sp.w, sp.h)
+                    key(idx) { BakeScene(a, p, items) }
                 }
             }
         }
         BasicText(
-            "Baking ${min(idx + 1, sheets.size)}/${sheets.size} ...",
+            "Baking $done / $total ...",
             Modifier.align(Alignment.BottomCenter).padding(24.dp),
             style = TextStyle(Color.White, 16.sp)
         )
@@ -245,13 +250,16 @@ fun exportZip(
     val drop = HashSet<String>()
     drop += "bg.jpg"
     if (bg1Png != null) drop += "bg1.jpg"
+    // the highlight images (t_*.png) are not used any more, nor the two-digit baked digits of old versions
+    val oldBaked = Regex("^time/time_\\d\\d\\.png$")
+    val tImages = Regex("^time/t(_[0-9]+|_dot)?\\.png$")
 
     val bo = ByteArrayOutputStream()
     val w = LockStyleWriter(bo)
     for ((name, data) in ls.entries) {
         val rel = name.removePrefix(ls.root)
         if (data == null) { w.dir(name); continue }
-        if (rel in files || rel in drop) continue
+        if (rel in files || rel in drop || oldBaked.matches(rel) || tImages.matches(rel)) continue
         w.file(name, data)
     }
     for ((rel, data) in files) w.file(ls.root + rel, data)

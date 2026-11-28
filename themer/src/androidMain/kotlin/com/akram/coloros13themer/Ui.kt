@@ -90,6 +90,7 @@ fun SliderRow(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     valueText: String,
+    default: Float,
     brush: Brush? = null,
     mid: Float? = null,
     onChange: (Float) -> Unit
@@ -109,7 +110,12 @@ fun SliderRow(
                 .fillMaxWidth()
                 .height(30.dp)
                 .onSizeChanged { w = it.width }
-                .pointerInput(range) { detectTapGestures { o -> onChange(fromX(o.x)) } }
+                .pointerInput(range) {
+                    detectTapGestures(
+                        onDoubleTap = { onChange(default) },
+                        onTap = { o -> onChange(fromX(o.x)) }
+                    )
+                }
                 .pointerInput(range) {
                     detectHorizontalDragGestures(
                         onDragStart = { o -> onChange(fromX(o.x)) }
@@ -148,28 +154,47 @@ val HueBrush: Brush = Brush.horizontalGradient(
     (0..12).map { Color.hsv(it * 30f, 1f, 1f) }
 )
 
-/** The edit list (like the glass playground). */
+/** black -> pure hue -> white */
+fun toneBrush(hue: Float): Brush =
+    Brush.horizontalGradient(listOf(Color.Black, Color.hsv(hue.coerceIn(0f, 1f) * 360f, 1f, 1f), Color.White))
+
+/** The edit list (like the glass playground). Double tap on a slider = back to its default. */
 @Composable
 fun EditPanel(p: GlassParams, modifier: Modifier = Modifier) {
+    val d = GlassDefaults
     Column(modifier) {
-        SliderRow("Blur radius", p.blur, 0f..32f, "%.1f".format(p.blur)) { p.blur = it }
-        SliderRow("Refraction height", p.refractionHeight, 0f..1f, "%.2f".format(p.refractionHeight)) { p.refractionHeight = it }
-        SliderRow("Refraction amount", p.refractionAmount, 0f..1f, "%.2f".format(p.refractionAmount)) { p.refractionAmount = it }
+        SliderRow("Blur radius", p.blur, 0f..32f, "%.1f".format(p.blur), d.blur) { p.blur = it }
+        SliderRow("Refraction height", p.refractionHeight, 0f..1f, "%.2f".format(p.refractionHeight), d.refractionHeight) { p.refractionHeight = it }
+        SliderRow("Refraction amount", p.refractionAmount, 0f..1f, "%.2f".format(p.refractionAmount), d.refractionAmount) { p.refractionAmount = it }
         SliderRow(
             "Chromatic aberration", p.chromatic, 0f..1f,
-            if (p.chromatic > 0f) "on" else "off"
+            if (p.chromatic > 0f) "on" else "off", d.chromatic
         ) { p.chromatic = it }
-        SliderRow("Luminance", p.luminance, 0f..1f, "%.2f".format(p.luminance), mid = 0.5f) { p.luminance = it }
-        SliderRow("Highlight direction", p.highlightAngle, 0f..360f, "%d°".format(p.highlightAngle.toInt())) { p.highlightAngle = it }
-        SliderRow("Highlight strength", p.highlightStrength, 0f..1f, "%.2f".format(p.highlightStrength)) { p.highlightStrength = it }
-        SliderRow("Vibrance", p.vibrance, 0f..1f, "%.2f".format(p.vibrance), mid = 0.5f) { p.vibrance = it }
-        SliderRow("Saturation", p.saturation, 0f..1f, "%.2f".format(p.saturation), mid = 0.5f) { p.saturation = it }
-        SliderRow("Tint blend", p.tintBlend, 0f..1f, "%.2f".format(p.tintBlend)) { p.tintBlend = it }
+        SliderRow("Luminance", p.luminance, 0f..1f, "%.2f".format(p.luminance), d.luminance, mid = 0.5f) { p.luminance = it }
+        SliderRow("Highlight direction", p.highlightAngle, 0f..360f, "%d°".format(p.highlightAngle.toInt()), d.highlightAngle) { p.highlightAngle = it }
+        SliderRow("Highlight strength", p.highlightStrength, 0f..2f, "%.2f".format(p.highlightStrength), d.highlightStrength) { p.highlightStrength = it }
+        SliderRow("Negative highlight strength", p.negHighlight, 0f..2f, "%.2f".format(p.negHighlight), d.negHighlight) { p.negHighlight = it }
+        SliderRow("Vibrance", p.vibrance, 0f..1f, "%.2f".format(p.vibrance), d.vibrance, mid = 0.5f) { p.vibrance = it }
+        SliderRow("Tint blend", p.tintBlend, 0f..2f, "%.2f".format(p.tintBlend), d.tintBlend) { p.tintBlend = it }
         Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Hue blend", p.tintMode == 0) { p.tintMode = 0 }
             Chip("Hue + layer", p.tintMode == 1) { p.tintMode = 1 }
             Chip("Color layer", p.tintMode == 2) { p.tintMode = 2 }
         }
-        SliderRow("Tint color", p.tintHue, 0f..1f, "%d°".format((p.tintHue * 360).toInt()), brush = HueBrush) { p.tintHue = it }
+        SliderRow("Tint color", p.tintHue, 0f..1f, "%d°".format((p.tintHue * 360).toInt()), d.tintHue, brush = HueBrush) { p.tintHue = it }
+        SliderRow("Tint tone (black / white)", p.tintTone, -1f..1f, "%.2f".format(p.tintTone), d.tintTone, brush = toneBrush(p.tintHue), mid = 0f) { p.tintTone = it }
+    }
+}
+
+/** "Other" settings. */
+@Composable
+fun OtherPanel(p: GlassParams, onResetAll: () -> Unit, modifier: Modifier = Modifier) {
+    val d = GlassDefaults
+    Column(modifier) {
+        Label("Date", 15, bold = true, modifier = Modifier.padding(bottom = 4.dp))
+        SliderRow("Date color", p.dateHue, 0f..1f, "%d°".format((p.dateHue * 360).toInt()), d.dateHue, brush = HueBrush) { p.dateHue = it }
+        SliderRow("Date tone (black / white)", p.dateTone, -1f..1f, "%.2f".format(p.dateTone), d.dateTone, brush = toneBrush(p.dateHue), mid = 0f) { p.dateTone = it }
+        SliderRow("Date opacity", p.dateAlpha, 0f..1f, "%.2f".format(p.dateAlpha), d.dateAlpha) { p.dateAlpha = it }
+        Box(Modifier.padding(top = 12.dp)) { Btn("Reset all", onClick = onResetAll) }
     }
 }

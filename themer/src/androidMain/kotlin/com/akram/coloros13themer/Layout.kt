@@ -1,6 +1,9 @@
 package com.akram.coloros13themer
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Positions of the 4 digit slots + the dot, same maths as the lock screen XML. */
 class ClockPos(val x1: Float, val x2: Float, val xd: Float, val x3: Float, val x4: Float)
@@ -23,45 +26,105 @@ fun clockLayout(w: IntArray, wDot: Int, hour: Int, minute: Int, sp: Int = Design
     return ClockPos(x1, x2, xd, x3, x4)
 }
 
-/** Average x position of every (slot,digit) over all 24h times -> where each baked PNG sits on average. */
-class AvgPositions(val digit: Map<Int, Float>, val dot: Float)
+/**
+ * Where one digit (or the dot) can appear: the x range over all 24h times and its average.
+ * The range is cut in 3 equal parts -> 3 baked copies:
+ *   0 = left  (centre of the left third)
+ *   1 = middle (the average)
+ *   2 = right (centre of the right third)
+ */
+class SlotRange(val min: Float, val max: Float, val avg: Float) {
+    val t1: Float get() = min + (max - min) / 3f
+    val t2: Float get() = min + (max - min) * 2f / 3f
 
-fun averagePositions(w: IntArray, wDot: Int): AvgPositions {
+    fun variantX(p: Int): Float = when (p) {
+        0 -> min + (max - min) / 6f
+        1 -> avg
+        else -> min + (max - min) * 5f / 6f
+    }
+}
+
+/** key of [digit] = slot * 10 + digit (slot 1..4) */
+class ClockRanges(val digit: Map<Int, SlotRange>, val dot: SlotRange)
+
+fun clockRanges(w: IntArray, wDot: Int): ClockRanges {
+    val mn = HashMap<Int, Float>()
+    val mx = HashMap<Int, Float>()
     val sum = HashMap<Int, Double>()
     val cnt = HashMap<Int, Int>()
-    var dotSum = 0.0
-    var dotCnt = 0
-    fun add(slot: Int, digit: Int, x: Float) {
-        val k = slot * 10 + digit
+    fun add(k: Int, x: Float) {
+        mn[k] = minOf(mn[k] ?: Float.MAX_VALUE, x)
+        mx[k] = maxOf(mx[k] ?: -Float.MAX_VALUE, x)
         sum[k] = (sum[k] ?: 0.0) + x
         cnt[k] = (cnt[k] ?: 0) + 1
     }
     for (h in 0..23) for (m in 0..59) {
         val p = clockLayout(w, wDot, h, m)
-        add(1, h / 10, p.x1)
-        add(2, h % 10, p.x2)
-        add(3, m / 10, p.x3)
-        add(4, m % 10, p.x4)
-        dotSum += p.xd
-        dotCnt++
+        add(10 + h / 10, p.x1)
+        add(20 + h % 10, p.x2)
+        add(30 + m / 10, p.x3)
+        add(40 + m % 10, p.x4)
+        add(0, p.xd)
     }
-    val map = HashMap<Int, Float>()
-    for ((k, v) in sum) map[k] = (v / cnt[k]!!).toFloat()
-    return AvgPositions(map, (dotSum / dotCnt).toFloat())
+    fun range(k: Int) = SlotRange(mn[k]!!, mx[k]!!, (sum[k]!! / cnt[k]!!).toFloat())
+    val digits = HashMap<Int, SlotRange>()
+    for (k in mn.keys) if (k != 0) digits[k] = range(k)
+    return ClockRanges(digits, range(0))
+}
+
+private fun f2(v: Float): String = String.format(Locale.US, "%.2f", v)
+
+/** Thresholds + the "which copy" variables for every slot. */
+private fun pickVars(r: ClockRanges): String {
+    val slots = mapOf(1 to 0..2, 2 to 0..9, 3 to 0..5, 4 to 0..9)
+    val sb = StringBuilder()
+    sb.append("<!-- Which baked copy to show: 0 = left, 1 = middle (average), 2 = right.\n")
+    sb.append("     Lo/Hi = the 1/3 and 2/3 points of the x range of the digit currently shown in the slot -->\n")
+    for ((slot, digits) in slots) {
+        val lo = digits.joinToString("+") { d -> "${f2(r.digit[slot * 10 + d]!!.t1)}*eq(#ckD$slot,$d)" }
+        val hi = digits.joinToString("+") { d -> "${f2(r.digit[slot * 10 + d]!!.t2)}*eq(#ckD$slot,$d)" }
+        sb.append("<Var name=\"ckLo$slot\" expression=\"$lo\"/>\n")
+        sb.append("<Var name=\"ckHi$slot\" expression=\"$hi\"/>\n")
+        sb.append("<Var name=\"ckP$slot\" expression=\"ge(#ckX$slot,#ckLo$slot)+ge(#ckX$slot,#ckHi$slot)\"/>\n")
+    }
+    sb.append("<Var name=\"ckPd\" expression=\"ge(#ckXd,${f2(r.dot.t1)})+ge(#ckXd,${f2(r.dot.t2)})\"/>\n")
+    return sb.toString()
+}
+
+private fun clockGroup(): String {
+    val sb = StringBuilder()
+    sb.append("\t<!-- Clock: rises 60px to its place, alpha 50% -> 100%, same sine ease-out -->\n")
+    sb.append("\t<Group x=\"0\" y=\"60*(1-#ckEase)\" alpha=\"128+127*#ckEase\">\n")
+    sb.append("\t\t<!-- baked glass digits. file = time_{slot}{digit}{copy}.png  (copy: 0 left, 1 middle, 2 right) -->\n")
+    for (slot in 1..4) {
+        if (slot == 3) {
+            sb.append("\t\t<Image x=\"#ckXd\" y=\"#ckY\" src=\"time/time_dot.png\" srcid=\"#ckPd\" alpha=\"255\"/>\n")
+        }
+        sb.append("\t\t<Image x=\"#ckX$slot\" y=\"#ckY\" src=\"time/time.png\" srcid=\"${slot * 100}+#ckD$slot*10+#ckP$slot\" alpha=\"255\"/>\n")
+    }
+    sb.append("\t</Group>\n")
+    return sb.toString()
+}
+
+fun colorHex(c: Color, alpha: Float): String {
+    fun h(v: Float) = (v.coerceIn(0f, 1f) * 255f).roundToInt()
+    return String.format(Locale.US, "#%02X%02X%02X%02X", h(alpha), h(c.red), h(c.green), h(c.blue))
 }
 
 /** Builds the new manifest.xml from the assets/manifest templates. */
-fun buildManifest(context: Context, w: IntArray, wDot: Int): String {
+fun buildManifest(context: Context, w: IntArray, wDot: Int, ranges: ClockRanges, dateColor: String): String {
     fun asset(n: String) = context.assets.open("manifest/$n.xml").bufferedReader(Charsets.UTF_8).use { it.readText() }
     var vars = asset("clockVars")
     for (i in 0..9) vars = vars.replace("@W$i@", w[i].toString())
     vars = vars.replace("@WDOT@", wDot.toString())
         .replace("@SP@", Design.CLOCK_SPACE.toString())
         .replace("@Y@", Design.CLOCK_Y.toString())
+        .replace("@@PICKVARS@@", pickVars(ranges))
     return asset("tpl")
         .replace("@@CLOCKVARS@@", vars)
-        .replace("@@CLOCK@@", asset("clockGlass"))
+        .replace("@@CLOCK@@", clockGroup())
         .replace("@@ICONVARS@@", asset("iconVars"))
         .replace("@@CAMERA@@", asset("camGlass"))
         .replace("@@FLASH@@", asset("flashGlass"))
+        .replace("@@DATECOLOR@@", dateColor)
 }

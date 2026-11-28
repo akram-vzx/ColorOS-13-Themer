@@ -19,7 +19,7 @@ import java.io.File
 
 enum class Screen { Setup, Editor, Baking, Done }
 
-class Loaded(val assets: SceneAssets, val bgBmp: Bitmap, val bg1Bmp: Bitmap?, val avg: AvgPositions)
+class Loaded(val assets: SceneAssets, val bgBmp: Bitmap, val bg1Bmp: Bitmap?, val ranges: ClockRanges)
 
 class AppModel(val ctx: Context) {
     val prefs = ctx.getSharedPreferences("themer", Context.MODE_PRIVATE)
@@ -38,7 +38,7 @@ class AppModel(val ctx: Context) {
     var loaded: Loaded? by mutableStateOf(null)
     var busy by mutableStateOf(false)
     var message by mutableStateOf("")
-    var sheets: List<SheetPlan> = emptyList()
+    var groups: List<List<BakeItem>> = emptyList()
     var savedName = "lockstyle"
     var resultText by mutableStateOf("")
 
@@ -157,15 +157,16 @@ class AppModel(val ctx: Context) {
             refDim = refDim,
             fontFamily = family
         )
-        val avg = averagePositions(assets.widths, dot.w)
-        Loaded(assets, bgBmp, bg1Bmp, avg)
+        val ranges = clockRanges(assets.widths, dot.w)
+        Loaded(assets, bgBmp, bg1Bmp, ranges)
     }
 
     /** Builds the zip from the baked PNGs and stores it in Download/liquid glass. */
     suspend fun finish(baked: Map<String, ByteArray>, name: String): String = withContext(Dispatchers.IO) {
         val l = loaded ?: error("not loaded")
         val ls = lockstyle ?: error("no lockstyle")
-        val manifest = buildManifest(ctx, l.assets.widths, l.assets.dot.w)
+        val dateColor = colorHex(toneColor(params.dateHue, params.dateTone), params.dateAlpha)
+        val manifest = buildManifest(ctx, l.assets.widths, l.assets.dot.w, l.ranges, dateColor)
         val zip = exportZip(
             ls = ls,
             baked = baked,

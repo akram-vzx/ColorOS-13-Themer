@@ -1,6 +1,7 @@
 package com.akram.coloros13themer
 
 import android.graphics.Bitmap
+import android.graphics.RuntimeShader
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.TransformOrigin
@@ -17,6 +19,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -34,6 +37,7 @@ import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
+import kotlin.math.PI
 import kotlin.math.roundToInt
 
 class SceneAssets(
@@ -71,9 +75,30 @@ fun GlassDigit(sdf: DigitSdf, backdrop: Backdrop, p: GlassParams, refDim: Float,
     )
 }
 
-/** One glass circle (library lens + angular highlight). [ui] = px per "dp". */
+private const val NegCircleShader = """
+uniform float2 size;
+uniform float width;
+uniform float alpha;
+uniform float angle;
+
+half4 main(float2 coord) {
+    float2 c = coord - size * 0.5;
+    float r = size.x * 0.5;
+    float len = length(c);
+    float sd = len - r;
+    float2 n = len > 0.0001 ? c / len : float2(0.0, 0.0);
+    float hw = max(width, 0.5);
+    float band = clamp(1.0 - abs(sd + hw * 0.5) / (hw * 0.5 + 0.75), 0.0, 1.0);
+    float2 L = float2(cos(angle), sin(angle));
+    float k = clamp(alpha * abs(dot(n, L)) * band, 0.0, 1.0);
+    return half4(0.0, 0.0, 0.0, k);
+}
+"""
+
+/** One glass circle (library lens + angular highlight + dark "negative" highlight). [ui] = px per "dp". */
 @Composable
 fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
+    val negShader = remember { RuntimeShader(NegCircleShader) }
     Box(
         modifier
             .requiredSize(diameter.dp, diameter.dp)
@@ -99,7 +124,17 @@ fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassParams, mo
                         )
                     )
                 },
-                shadow = null
+                shadow = null,
+                onDrawSurface = {
+                    val a = (0.5f * p.negHighlight).coerceIn(0f, 1f)
+                    if (a > 0.001f) {
+                        negShader.setFloatUniform("size", size.width, size.height)
+                        negShader.setFloatUniform("width", 0.5f * ui)
+                        negShader.setFloatUniform("alpha", a)
+                        negShader.setFloatUniform("angle", ((p.highlightAngle - 90f) * PI / 180.0).toFloat())
+                        drawRect(ShaderBrush(negShader))
+                    }
+                }
             )
     )
 }
@@ -128,9 +163,12 @@ fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: 
         }
         BasicText(
             dateText,
-            Modifier.offset(0.dp, 235.dp).requiredSize(sw.dp, 100.dp),
+            Modifier
+                .offset(0.dp, 235.dp)
+                .requiredSize(sw.dp, 100.dp)
+                .graphicsLayer { alpha = p.dateAlpha.coerceIn(0f, 1f) },
             style = TextStyle(
-                color = Color(0xF2FFFFFF),
+                color = toneColor(p.dateHue, p.dateTone),
                 fontSize = 63.sp,
                 fontFamily = a.fontFamily,
                 textAlign = TextAlign.Center
@@ -155,63 +193,31 @@ fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: 
     }
 }
 
-/** What a baked cell contains. */
+/** What a baked image contains. */
 sealed class BakeKind {
-    class Digit(val sdf: DigitSdf, val outName: String, val srcX: Float) : BakeKind()
-    class Circle(val outName: String, val cx: Float, val cy: Float) : BakeKind()
+    class Digit(val sdf: DigitSdf) : BakeKind()
+    object Circle : BakeKind()
 }
 
-/** A cell of the sprite sheet: where it is, how big the glass is and which part of the wallpaper is behind it. */
-class BakeCell(
-    val kind: BakeKind,
-    val x: Int, val y: Int,        // cell origin inside the sheet
-    val cw: Int, val ch: Int,      // cell size (glass + margin)
-    val margin: Int,
-    val gw: Int, val gh: Int       // glass size = size of the final PNG
-)
+/** One PNG to produce: the glass sits exactly at (x, y) of the real lock screen and that rectangle is cropped. */
+class BakeItem(val kind: BakeKind, val name: String, val x: Int, val y: Int, val w: Int, val h: Int)
 
-/** All cells of one sheet. */
+/**
+ * The real lock screen background with a few glass items on top (non overlapping rectangles).
+ * Same composables, same coordinates as the preview -> the crop is the exact glass seen in the preview.
+ */
 @Composable
-fun BakeSheet(a: SceneAssets, p: GlassParams, cells: List<BakeCell>, sheetW: Int, sheetH: Int) {
-    Box(Modifier.requiredSize(sheetW.dp, sheetH.dp)) {
-        for (c in cells) {
-            Box(Modifier.offset { IntOffset(c.x, c.y) }.requiredSize(c.cw.dp, c.ch.dp)) {
-                val backdrop = rememberLayerBackdrop()
-                // wallpaper crop that sits behind this glass
-                val s: Float
-                val srcX: Float
-                val srcY: Float
-                when (val k = c.kind) {
-                    is BakeKind.Digit -> {
-                        s = 1f
-                        srcX = k.srcX - c.margin
-                        srcY = Design.CLOCK_Y - c.margin.toFloat()
-                    }
-                    is BakeKind.Circle -> {
-                        s = Design.ICON_FILE.toFloat() / Design.ICON_SIZE
-                        srcX = k.cx - Design.ICON_SIZE / 2f - c.margin / s
-                        srcY = k.cy - Design.ICON_SIZE / 2f - c.margin / s
-                    }
-                }
-                Box(
-                    Modifier
-                        .requiredSize(c.cw.dp, c.ch.dp)
-                        .layerBackdrop(backdrop)
-                        .drawBehind {
-                            scale(s, s, pivot = Offset.Zero) {
-                                translate(-srcX, -srcY) {
-                                    drawImage(a.bg)
-                                }
-                            }
-                        }
-                )
-                val m = c.margin
-                when (val k = c.kind) {
-                    is BakeKind.Digit ->
-                        GlassDigit(k.sdf, backdrop, p, a.refDim, Modifier.offset { IntOffset(m, m) })
-                    is BakeKind.Circle ->
-                        GlassCircle(c.gw, Design.UI_SCALE * s, backdrop, p, Modifier.offset { IntOffset(m, m) })
-                }
+fun BakeScene(a: SceneAssets, p: GlassParams, items: List<BakeItem>) {
+    val backdrop = rememberLayerBackdrop()
+    val sw = Design.SCREEN_W
+    val sh = Design.SCREEN_H
+    Box(Modifier.requiredSize(sw.dp, sh.dp)) {
+        Image(a.bg, null, Modifier.requiredSize(sw.dp, sh.dp).layerBackdrop(backdrop))
+        for (item in items) {
+            val m = Modifier.offset { IntOffset(item.x, item.y) }
+            when (val k = item.kind) {
+                is BakeKind.Digit -> GlassDigit(k.sdf, backdrop, p, a.refDim, m)
+                is BakeKind.Circle -> GlassCircle(item.w, Design.UI_SCALE, backdrop, p, m)
             }
         }
     }

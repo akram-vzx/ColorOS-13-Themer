@@ -7,7 +7,7 @@
 @@CLOCKVARS@@<!--Date and Time -->
 	<Group x="0" y="0">
 @@CLOCK@@	   <Image h="2400" src="bg1.png" w="1080" x="0" y="6"/>
-		<DateTime align="center" color="#F2FFFFFF" format="EEEE, d MMMM" size="63" x="540" y="235" typeface="4.ttf"/>
+		<DateTime align="center" color="@@DATECOLOR@@" format="EEEE, d MMMM" size="63" x="540" y="235" typeface="4.ttf"/>
 	</Group>
 
 

@@ -3,6 +3,7 @@ package com.akram.coloros13themer
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.asAndroidRuntimeShader
@@ -12,37 +13,60 @@ import com.kyant.backdrop.effects.colorFilter
 import com.kyant.backdrop.effects.runtimeShaderEffect
 import com.kyant.backdrop.isRuntimeShaderSupported
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sign
+
+/** Pure hue colour, pulled towards white (tone > 0) or black (tone < 0). */
+fun toneColor(hue: Float, tone: Float): Color {
+    val c = Color.hsv(hue.coerceIn(0f, 1f) * 360f, 1f, 1f)
+    return when {
+        tone > 0f -> lerpColor(c, Color.White, tone.coerceAtMost(1f))
+        tone < 0f -> lerpColor(c, Color.Black, (-tone).coerceAtMost(1f))
+        else -> c
+    }
+}
 
 /**
  * Effects shared by the digits and the circles, applied in the same order as the library demos:
- * colour controls (adaptive luminance, vibrance, saturation) -> tint -> blur.
+ * colour controls (luminance, vibrance) -> tint -> blur.
  * [ui] = how many pixels one "dp" of the library demos is worth.
  */
 fun BackdropEffectScope.commonGlassEffects(p: GlassParams, ui: Float) {
-    // ---- adaptive luminance (manual value, middle = default) ----
+    // ---- luminance: manual value, middle = default. Both directions keep the contrast
+    //      (up = lit glass, down = dark glass) ----
     val raw = p.luminance * 2f - 1f
     val l = sign(raw) * raw * raw
     colorControls(
-        brightness = if (l > 0f) lerp(0.1f, 0.5f, l) else lerp(0.1f, -0.2f, -l),
-        contrast = if (l > 0f) lerp(1f, 0f, l) else 1f,
+        brightness = if (l > 0f) lerp(0.1f, 0.55f, l) else lerp(0.1f, -0.55f, -l),
+        contrast = 1f,
         saturation = 1f
     )
     // ---- vibrance: 0.5 == the library's vibrancy() (saturation 1.5) ----
-    colorControls(saturation = 1f + p.vibrance)
-    // ---- saturation: 0.5 == neutral ----
-    colorControls(saturation = p.saturation * 2f)
+    colorControls(saturation = p.vibrance * 3f)
     // ---- tint: tints the glass itself (Hue blend), optionally plus the LiquidButton colour layer ----
     val tb = p.tintBlend
     if (tb > 0.001f) {
-        val c = Color.hsv(p.tintHue.coerceIn(0f, 1f) * 360f, 1f, 1f)
-        when (p.tintMode) {
-            0 -> colorFilter(ColorFilter.tint(c.copy(alpha = tb), BlendMode.Hue))
-            1 -> {
-                colorFilter(ColorFilter.tint(c.copy(alpha = tb), BlendMode.Hue))
-                colorFilter(ColorFilter.tint(c.copy(alpha = 0.75f * tb), BlendMode.SrcOver))
+        val hue = Color.hsv(p.tintHue.coerceIn(0f, 1f) * 360f, 1f, 1f)
+        val toned = toneColor(p.tintHue, p.tintTone)
+        val mode = p.tintMode
+        if (mode != 2) {
+            colorFilter(ColorFilter.tint(hue.copy(alpha = tb.coerceAtMost(1f)), BlendMode.Hue))
+            if (tb > 1f) {
+                // above 1 the tint also takes the saturation of the colour
+                colorFilter(ColorFilter.tint(hue.copy(alpha = (tb - 1f).coerceAtMost(1f)), BlendMode.Color))
             }
-            else -> colorFilter(ColorFilter.tint(c.copy(alpha = 0.75f * tb), BlendMode.SrcOver))
+        }
+        if (mode != 0) {
+            colorFilter(ColorFilter.tint(toned.copy(alpha = (0.75f * tb).coerceAtMost(1f)), BlendMode.SrcOver))
+        } else if (p.tintTone != 0f) {
+            val t = p.tintTone.coerceIn(-1f, 1f)
+            val overlay = if (t > 0f) Color.White else Color.Black
+            colorFilter(
+                ColorFilter.tint(
+                    overlay.copy(alpha = (abs(t) * 0.8f * tb.coerceAtMost(1f)).coerceIn(0f, 1f)),
+                    BlendMode.SrcOver
+                )
+            )
         }
     }
     // ---- blur (scaled by luminance like the adaptive glass demo: 8dp -> 16dp / 2dp) ----
@@ -64,6 +88,7 @@ fun BackdropEffectScope.digitLens(sdf: DigitSdf, p: GlassParams, ui: Float, refD
     }
     val pad = padding
     val hlAlpha = (0.5f * p.highlightStrength).coerceIn(0f, 1f)
+    val negAlpha = (0.5f * p.negHighlight).coerceIn(0f, 1f)
     val angle = (p.highlightAngle * PI / 180.0).toFloat()
     runtimeShaderEffect("DigitLens", DigitLensShader, "content") {
         asAndroidRuntimeShader().setInputBuffer("sdfTex", sdf.shader)
@@ -76,6 +101,7 @@ fun BackdropEffectScope.digitLens(sdf: DigitSdf, p: GlassParams, ui: Float, refD
         setFloatUniform("hlWidth", 0.5f * ui)
         setFloatUniform("hlAlpha", hlAlpha)
         setFloatUniform("hlAngle", angle)
+        setFloatUniform("negAlpha", negAlpha)
     }
 }
 
@@ -91,6 +117,7 @@ uniform float chromatic;
 uniform float hlWidth;
 uniform float hlAlpha;
 uniform float hlAngle;
+uniform float negAlpha;
 
 float circleMap(float x) {
     return 1.0 - sqrt(1.0 - x * x);
@@ -151,6 +178,11 @@ half4 main(float2 coord) {
     float2 L = float2(cos(hlAngle), sin(hlAngle));
     float hi = hlAlpha * abs(dot(n, L)) * band;
     color.rgb = min(color.rgb + half3(hi), half3(1.0));
+
+    // negative highlight: dark rim, its light direction is perpendicular to the main one
+    float2 L2 = float2(cos(hlAngle - 1.5707963), sin(hlAngle - 1.5707963));
+    float lo = clamp(negAlpha * abs(dot(n, L2)) * band, 0.0, 1.0);
+    color.rgb = color.rgb * half(1.0 - lo);
 
     return color * half(cov);
 }

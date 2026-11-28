@@ -1,4 +1,4 @@
-<!-- ===== CLOCK: 4 fixed digit slots. PNG id = slot*10 + digit (time_12.png = slot 1, digit 2) ===== -->
+<!-- ===== CLOCK: 4 fixed digit slots. PNG id = slot*100 + digit*10 + copy (time_120.png = slot 1, digit 2, left copy) ===== -->
 <!-- Digit PNG widths in px (measured from time/*.png) -->
 <Var name="ckw0" expression="@W0@" const="true"/>
 <Var name="ckw1" expression="@W1@" const="true"/>
@@ -32,6 +32,8 @@
 <Var name="ckXd" expression="#ckX2+#ckWs2+#ckSp"/>
 <Var name="ckX3" expression="#ckXd+#ckwDot+#ckSp"/>
 <Var name="ckX4" expression="#ckX3+#ckWs3+#ckSp"/>
+
+@@PICKVARS@@
 
 <!-- Intro animation: 1s, progress 0 -> 1 -->
 <Var name="ckAni">

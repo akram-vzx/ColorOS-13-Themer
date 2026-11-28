@@ -19,19 +19,18 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKM" ]; then SDKM=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | head -n1); fi
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-37" "build-tools;37.0.0"
 
       - name: Debug keystore
         run: |
           mkdir -p ~/.android
           if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
+            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android \
               -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
@@ -56,4 +55,4 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
           cp "$APK" ColorOS-Themer.apk
           gh release delete latest -y --cleanup-tag || true
-          gh release create latest ColorOS-Themer.apk --title "ColorOS Themer (latest)" --notes "Automatic build"
+          gh release create latest ColorOS-Themer.apk --title "ColorOS Themer (latest)"

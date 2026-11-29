@@ -19,6 +19,8 @@ import java.io.File
 
 enum class Screen { Setup, Editor, Baking, Done }
 
+enum class Tab { Edit, Preview }
+
 class Loaded(val assets: SceneAssets, val bgBmp: Bitmap, val bg1Bmp: Bitmap?, val ranges: ClockRanges)
 
 class AppModel(val ctx: Context) {
@@ -31,6 +33,13 @@ class AppModel(val ctx: Context) {
     private val bg1File = File(dir, "bg1.png")
 
     var screen by mutableStateOf(Screen.Setup)
+    var tab by mutableStateOf(Tab.Edit)
+
+    // ---- preview tab (nothing here is saved) ----
+    var previewSource: LockStyle? by mutableStateOf(null)
+    var previewName by mutableStateOf("")
+    var previewRenderer: ManifestRenderer? by mutableStateOf(null)
+    var previewError by mutableStateOf("")
     var lockstyle: LockStyle? by mutableStateOf(null)
     var lockName by mutableStateOf("")
     var hasCustomBg by mutableStateOf(false)
@@ -41,6 +50,32 @@ class AppModel(val ctx: Context) {
     var groups: List<BakeGroup> = emptyList()
     var savedName = "lockstyle"
     var resultText by mutableStateOf("")
+
+    suspend fun loadPreviewSource(uri: Uri) = withContext(Dispatchers.IO) {
+        try {
+            val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            previewSource = LockStyle.loadAny(bytes)
+            previewName = queryName(uri) ?: "lockstyle"
+            previewRenderer = null
+            previewError = ""
+        } catch (e: Throwable) {
+            previewSource = null
+            previewRenderer = null
+            previewError = "Not a lockstyle / .theme file: $e"
+        }
+        Unit
+    }
+
+    fun buildPreview() {
+        val src = previewSource ?: return
+        try {
+            previewRenderer = ManifestRenderer(src, ctx.cacheDir)
+            previewError = ""
+        } catch (e: Throwable) {
+            previewRenderer = null
+            previewError = "Cannot read the manifest: $e"
+        }
+    }
 
     /** Restores what was chosen the last time. */
     suspend fun restore() = withContext(Dispatchers.IO) {

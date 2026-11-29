@@ -16,6 +16,23 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sign
 
+private fun BackdropEffectScope.safeTint(color: Color, alpha: Float, mode: BlendMode) {
+    val a = alpha.coerceIn(0f, 1f)
+    if (a < 0.01f) return
+    try {
+        colorFilter(ColorFilter.tint(color.copy(alpha = a), mode))
+    } catch (_: Throwable) {
+        // a filter the system turns into "nothing" is simply skipped
+    }
+}
+
+private fun BackdropEffectScope.safeColorControls(brightness: Float, saturation: Float) {
+    try {
+        colorControls(brightness = brightness, contrast = 1f, saturation = saturation)
+    } catch (_: Throwable) {
+    }
+}
+
 /** Pure hue colour, pulled towards white (tone > 0) or black (tone < 0). */
 fun toneColor(hue: Float, tone: Float, sat: Float = 1f): Color {
     val c = Color.hsv(hue.coerceIn(0f, 1f) * 360f, sat.coerceIn(0f, 1f), 1f)
@@ -32,33 +49,35 @@ fun toneColor(hue: Float, tone: Float, sat: Float = 1f): Color {
  * [ui] = how many pixels one "dp" of the library demos is worth.
  */
 fun BackdropEffectScope.commonGlassEffects(p: GlassParams, ui: Float) {
-    // NOTE: the chain of effects always has the same structure (neutral values instead of skipping a step),
-    // changing the structure of a RenderEffect chain while sliders move could crash the render thread.
-    // ---- luminance: manual value, middle = default. Both directions keep the contrast
-    //      (up = lit glass, down = dark glass) ----
+    // luminance: manual value, middle = default. Both directions keep the contrast (up = lit glass, down = dark glass)
     val raw = p.luminance * 2f - 1f
     val l = sign(raw) * raw * raw
-    colorControls(
+    safeColorControls(
         brightness = (if (l > 0f) lerp(0.1f, 0.55f, l) else lerp(0.1f, -0.55f, -l)) + 0.0001f,
-        contrast = 1f,
         saturation = 1f
     )
-    // ---- vibrance: 0.5 == the library's vibrancy() (saturation 1.5) ----
-    colorControls(saturation = p.vibrance * 3f + 0.0001f)
-    // ---- tint: tints the glass itself (Hue blend), optionally plus the LiquidButton colour layer ----
-    val tb = p.tintBlend.coerceIn(0f, 2f).let { if (it < 0.002f) 0f else it }
-    val hue = Color.hsv(p.tintHue.coerceIn(0f, 1f) * 360f, 1f, 1f)
-    val toned = toneColor(p.tintHue, p.tintTone)
-    val mode = p.tintMode
-    val t = p.tintTone.coerceIn(-1f, 1f)
-    val hueA = if (mode != 2) tb.coerceAtMost(1f) else 0f
-    val satA = if (mode != 2 && tb > 1f) (tb - 1f).coerceAtMost(1f) else 0f   // above 1 the tint also takes the saturation
-    val layerA = if (mode != 0) (0.75f * tb).coerceAtMost(1f) else 0f
-    val overlayA = if (mode == 0) (abs(t) * 0.8f * tb.coerceAtMost(1f)).coerceIn(0f, 1f) else 0f
-    colorFilter(ColorFilter.tint(hue.copy(alpha = hueA), if (hueA > 0f) BlendMode.Hue else BlendMode.SrcOver))
-    colorFilter(ColorFilter.tint(hue.copy(alpha = satA), if (satA > 0f) BlendMode.Color else BlendMode.SrcOver))
-    colorFilter(ColorFilter.tint(toned.copy(alpha = layerA), BlendMode.SrcOver))
-    colorFilter(ColorFilter.tint((if (t >= 0f) Color.White else Color.Black).copy(alpha = overlayA), BlendMode.SrcOver))
+    // vibrance: 0.5 == the library's vibrancy() (saturation 1.5)
+    safeColorControls(brightness = 0f, saturation = p.vibrance * 3f + 0.0001f)
+    // tint: tints the glass itself (Hue blend), optionally plus the LiquidButton colour layer.
+    // IMPORTANT: Skia turns a colour filter that does nothing (alpha rounds to 0 in 8 bit, e.g. SrcOver with a
+    // transparent colour) into a null filter and RenderEffect.createColorFilterEffect then throws
+    // "nativePtr is null". So a step is only added when it really changes something (alpha >= 0.01).
+    val tb = p.tintBlend.coerceIn(0f, 2f)
+    if (tb >= 0.01f) {
+        val hue = Color.hsv(p.tintHue.coerceIn(0f, 1f) * 360f, 1f, 1f)
+        val toned = toneColor(p.tintHue, p.tintTone)
+        val mode = p.tintMode
+        val t = p.tintTone.coerceIn(-1f, 1f)
+        if (mode != 2) {
+            safeTint(hue, tb.coerceAtMost(1f), BlendMode.Hue)
+            if (tb > 1f) safeTint(hue, tb - 1f, BlendMode.Color)   // above 1 the tint also takes the saturation
+        }
+        if (mode != 0) {
+            safeTint(toned, 0.75f * tb, BlendMode.SrcOver)
+        } else if (abs(t) > 0f) {
+            safeTint(if (t > 0f) Color.White else Color.Black, abs(t) * 0.8f * tb.coerceAtMost(1f), BlendMode.SrcOver)
+        }
+    }
     // ---- blur (scaled by luminance like the adaptive glass demo: 8dp -> 16dp / 2dp) ----
     val blurFactor = if (l > 0f) lerp(1f, 2f, l) else lerp(1f, 0.25f, -l)
     blur((p.blur * ui * blurFactor).coerceAtLeast(0.01f))

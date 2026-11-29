@@ -20,3 +20,7 @@ position (full 1080x2400 resolution) and the rectangle is cropped. `t*.png` high
 - Shadow is drawn outside the glass (never under it); every baked PNG has a 32px transparent margin for it.
 - Bake renders at 2x2 super-sampling (SSAA 4x) and box-filters back down; constant `Design.BAKE_SS`.
 - The manifest fade-in replays on screen-on through `ExternalCommands / resume`; the rise animation was removed.
+
+## v4
+- Fixed the start crash (`nativePtr is null`): a colour filter that does nothing is a null filter in Skia; such steps are skipped now.
+- New tab "Preview": pick a lockstyle zip or a whole `.theme` (lockscreen/lockstyle inside) and preview its lock screen. Nothing is saved.

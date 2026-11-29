@@ -19,7 +19,7 @@ class LockStyle(
     fun has(rel: String): Boolean = entries.containsKey(root + rel)
 
     companion object {
-        fun load(data: ByteArray): LockStyle {
+        private fun read(data: ByteArray): LinkedHashMap<String, ByteArray?> {
             val map = LinkedHashMap<String, ByteArray?>()
             ZipInputStream(ByteArrayInputStream(data)).use { zin ->
                 while (true) {
@@ -34,10 +34,23 @@ class LockStyle(
                     }
                 }
             }
+            return map
+        }
+
+        private fun from(map: LinkedHashMap<String, ByteArray?>): LockStyle {
             val mf = map.keys.firstOrNull { it == "manifest.xml" || it.endsWith("/manifest.xml") }
                 ?: throw IllegalArgumentException("manifest.xml not found in the zip")
-            val root = mf.removeSuffix("manifest.xml")
-            return LockStyle(map, root)
+            return LockStyle(map, mf.removeSuffix("manifest.xml"))
+        }
+
+        fun load(data: ByteArray): LockStyle = from(read(data))
+
+        /** A lockstyle zip, or a .theme zip (the lockstyle is the file lockscreen/lockstyle inside it). */
+        fun loadAny(data: ByteArray): LockStyle {
+            val map = read(data)
+            val nested = map.keys.firstOrNull { it == "lockscreen/lockstyle" || it.endsWith("/lockscreen/lockstyle") }
+            val nb = if (nested != null) map[nested] else null
+            return if (nb != null) from(read(nb)) else from(map)
         }
     }
 }

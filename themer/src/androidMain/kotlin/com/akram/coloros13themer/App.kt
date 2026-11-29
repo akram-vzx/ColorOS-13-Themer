@@ -49,13 +49,46 @@ import kotlin.math.min
 @Composable
 fun AppRoot(model: AppModel) {
     LaunchedEffect(Unit) { model.restore() }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
-        when (model.screen) {
-            Screen.Setup -> SetupScreen(model)
-            Screen.Editor -> EditorScreen(model)
-            Screen.Baking -> BakingHost(model)
-            Screen.Done -> DoneScreen(model)
+    val showBar = model.screen != Screen.Baking && model.screen != Screen.Done
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0F14)).navigationBarsPadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (model.tab == Tab.Preview && showBar) {
+                PreviewScreen(model)
+            } else {
+                when (model.screen) {
+                    Screen.Setup -> SetupScreen(model)
+                    Screen.Editor -> EditorScreen(model)
+                    Screen.Baking -> BakingHost(model)
+                    Screen.Done -> DoneScreen(model)
+                }
+            }
         }
+        if (showBar) BottomBar(model)
+    }
+}
+
+@Composable
+fun TabItem(title: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Accent else Color(0xFF2B3542))
+            .clickable { onClick() }
+            .padding(vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Label(title, 15, if (selected) Color(0xFF04121F) else Ink, bold = true)
+    }
+}
+
+@Composable
+fun BottomBar(model: AppModel) {
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFF121820)).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        TabItem("Edit", model.tab == Tab.Edit, Modifier.weight(1f)) { model.tab = Tab.Edit }
+        TabItem("Preview", model.tab == Tab.Preview, Modifier.weight(1f)) { model.tab = Tab.Preview }
     }
 }
 

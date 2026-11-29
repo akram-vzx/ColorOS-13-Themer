@@ -121,8 +121,8 @@ private fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassPa
                     commonGlassEffects(p, ui)
                     val minDim = size.minDimension
                     lens(
-                        refractionHeight = p.refractionHeight * minDim * 0.5f,
-                        refractionAmount = p.refractionAmount * minDim,
+                        refractionHeight = (p.refractionHeight * minDim * 0.5f).coerceAtLeast(0.01f),
+                        refractionAmount = (p.refractionAmount * minDim).coerceAtLeast(0.01f),
                         depthEffect = true,
                         chromaticAberration = p.chromatic > 0f
                     )
@@ -200,7 +200,7 @@ fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: 
                 .requiredSize(sw.dp, 100.dp)
                 .graphicsLayer { alpha = p.dateAlpha.coerceIn(0f, 1f) },
             style = TextStyle(
-                color = toneColor(p.dateHue, p.dateTone),
+                color = toneColor(p.dateHue, p.dateTone, p.dateSat),
                 fontSize = 63.sp,
                 fontFamily = a.fontFamily,
                 textAlign = TextAlign.Center

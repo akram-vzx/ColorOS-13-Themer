@@ -94,15 +94,15 @@ private fun pickVars(r: ClockRanges): String {
 private fun clockGroup(): String {
     val pad = Design.PAD
     val sb = StringBuilder()
-    sb.append("\t<!-- Clock: only the fade-in (alpha 50% -> 100%), it replays every time the lock screen is shown -->\n")
-    sb.append("\t<Group x=\"0\" y=\"0\" alpha=\"128+127*#ckEase\">\n")
+    sb.append("\t<!-- Clock: only the fade-in (alpha 0 -> 100%, 1.5s), it replays every time the lock screen is shown -->\n")
+    sb.append("\t<Group x=\"0\" y=\"0\" alpha=\"255*#ckEase\">\n")
     sb.append("\t\t<!-- baked glass digits (with a ${pad}px transparent margin for the shadow).\n")
     sb.append("\t\t     file = time_{slot}{digit}{copy}.png  (copy: 0 left, 1 middle, 2 right) -->\n")
     for (slot in 1..4) {
         if (slot == 3) {
-            sb.append("\t\t<Image x=\"#ckXd-$pad\" y=\"#ckY-$pad\" src=\"time/time_dot.png\" srcid=\"#ckPd\" alpha=\"255\"/>\n")
+            sb.append("\t\t<Image x=\"#ckSXd-$pad\" y=\"#ckY-$pad\" src=\"time/time_dot.png\" srcid=\"#ckSSd\" alpha=\"255\"/>\n")
         }
-        sb.append("\t\t<Image x=\"#ckX$slot-$pad\" y=\"#ckY-$pad\" src=\"time/time.png\" srcid=\"${slot * 100}+#ckD$slot*10+#ckP$slot\" alpha=\"255\"/>\n")
+        sb.append("\t\t<Image x=\"#ckSX$slot-$pad\" y=\"#ckY-$pad\" src=\"time/time.png\" srcid=\"#ckSS$slot\" alpha=\"255\"/>\n")
     }
     sb.append("\t</Group>\n")
     return sb.toString()
@@ -122,6 +122,7 @@ fun buildManifest(context: Context, w: IntArray, wDot: Int, ranges: ClockRanges,
         .replace("@SP@", Design.CLOCK_SPACE.toString())
         .replace("@Y@", Design.CLOCK_Y.toString())
         .replace("@@PICKVARS@@", pickVars(ranges))
+        .replace("@@STOREDVARS@@", asset("clockStored"))
     return asset("tpl")
         .replace("@@CLOCKVARS@@", vars)
         .replace("@@CLOCK@@", clockGroup())

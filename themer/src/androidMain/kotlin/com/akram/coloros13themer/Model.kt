@@ -169,7 +169,7 @@ class AppModel(val ctx: Context) {
     suspend fun finish(baked: Map<String, ByteArray>, name: String): String = withContext(Dispatchers.IO) {
         val l = loaded ?: error("not loaded")
         val ls = lockstyle ?: error("no lockstyle")
-        val dateColor = colorHex(toneColor(params.dateHue, params.dateTone), params.dateAlpha)
+        val dateColor = colorHex(toneColor(params.dateHue, params.dateTone, params.dateSat), params.dateAlpha)
         val manifest = buildManifest(ctx, l.assets.widths, l.assets.dot.w, l.ranges, dateColor)
         val zip = exportZip(
             ls = ls,

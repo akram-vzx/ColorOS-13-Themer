@@ -1,0 +1,35 @@
+<!-- ===== Stored copy of the clock position / image number (const) =====
+     The images use ckSX* / ckSS*. They are refreshed ONLY when the time changes (once per minute, plus once right
+     after the theme loads). Screen on / off or opening the password page never changes them, so the clock cannot
+     flicker between two baked copies. -->
+<Var name="ckSX1" expression="#ckX1" const="true"/>
+<Var name="ckSX2" expression="#ckX2" const="true"/>
+<Var name="ckSXd" expression="#ckXd" const="true"/>
+<Var name="ckSX3" expression="#ckX3" const="true"/>
+<Var name="ckSX4" expression="#ckX4" const="true"/>
+<Var name="ckSS1" expression="100+#ckD1*10+#ckP1" const="true"/>
+<Var name="ckSS2" expression="200+#ckD2*10+#ckP2" const="true"/>
+<Var name="ckSSd" expression="#ckPd" const="true"/>
+<Var name="ckSS3" expression="300+#ckD3*10+#ckP3" const="true"/>
+<Var name="ckSS4" expression="400+#ckD4*10+#ckP4" const="true"/>
+<Var name="ckBoot">
+	<VariableAnimation>
+		<AniFrame value="0" time="0"/>
+		<AniFrame value="1" time="150"/>
+		<AniFrame value="1" time="86400000"/>
+	</VariableAnimation>
+</Var>
+<Var name="ckMin" expression="#hour24*60+#minute+ge(#ckBoot,1)" threshold="1">
+	<Trigger>
+		<VariableCommand name="ckSX1" expression="#ckX1" delay="80"/>
+		<VariableCommand name="ckSX2" expression="#ckX2" delay="80"/>
+		<VariableCommand name="ckSXd" expression="#ckXd" delay="80"/>
+		<VariableCommand name="ckSX3" expression="#ckX3" delay="80"/>
+		<VariableCommand name="ckSX4" expression="#ckX4" delay="80"/>
+		<VariableCommand name="ckSS1" expression="100+#ckD1*10+#ckP1" delay="80"/>
+		<VariableCommand name="ckSS2" expression="200+#ckD2*10+#ckP2" delay="80"/>
+		<VariableCommand name="ckSSd" expression="#ckPd" delay="80"/>
+		<VariableCommand name="ckSS3" expression="300+#ckD3*10+#ckP3" delay="80"/>
+		<VariableCommand name="ckSS4" expression="400+#ckD4*10+#ckP4" delay="80"/>
+	</Trigger>
+</Var>

@@ -135,8 +135,8 @@ fun SliderRow(
                     drawRoundRect(Color(0xFF2B3542), Offset(0f, top), Size(size.width, th), r)
                 }
                 val f = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-                if (brush == null) {
-                    drawRoundRect(Accent, Offset(0f, top), Size(size.width * f, th), r)
+                if (brush == null && f > 0.004f) {
+                    drawRoundRect(Accent, Offset(0f, top), Size((size.width * f).coerceAtLeast(th), th), r)
                 }
                 if (mid != null) {
                     val mf = ((mid - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
@@ -200,6 +200,7 @@ fun OtherPanel(p: GlassParams, onResetAll: () -> Unit, modifier: Modifier = Modi
         SliderRow("Corner threshold", p.cornerThreshold, 0f..1f, "%.2f".format(p.cornerThreshold), d.cornerThreshold) { p.cornerThreshold = it }
         Label("Date", 15, bold = true, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
         SliderRow("Date color", p.dateHue, 0f..1f, "%d°".format((p.dateHue * 360).toInt()), d.dateHue, brush = HueBrush) { p.dateHue = it }
+        SliderRow("Date saturation", p.dateSat, 0f..1f, "%.2f".format(p.dateSat), d.dateSat) { p.dateSat = it }
         SliderRow("Date tone (black / white)", p.dateTone, -1f..1f, "%.2f".format(p.dateTone), d.dateTone, brush = toneBrush(p.dateHue), mid = 0f) { p.dateTone = it }
         SliderRow("Date opacity", p.dateAlpha, 0f..1f, "%.2f".format(p.dateAlpha), d.dateAlpha) { p.dateAlpha = it }
         Box(Modifier.padding(top = 12.dp)) { Btn("Reset all", onClick = onResetAll) }

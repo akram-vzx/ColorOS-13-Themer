@@ -71,6 +71,7 @@ class GlassParams {
     /** which corners are smoothed: only those whose jaggedness is above this, 0..1 */
     var cornerThreshold by mutableFloatStateOf(0.5f)
     var dateHue by mutableFloatStateOf(0.58f)
+    var dateSat by mutableFloatStateOf(1f)
     /** -1 black .. 0 pure colour .. 1 white (default white) */
     var dateTone by mutableFloatStateOf(1f)
     var dateAlpha by mutableFloatStateOf(0.95f)
@@ -84,7 +85,7 @@ class GlassParams {
         curveSmooth = d.curveSmooth; cornerSmooth = d.cornerSmooth; cornerThreshold = d.cornerThreshold
         tintBlend = d.tintBlend; tintHue = d.tintHue; tintTone = d.tintTone; tintMode = d.tintMode
         vibrance = d.vibrance
-        dateHue = d.dateHue; dateTone = d.dateTone; dateAlpha = d.dateAlpha
+        dateHue = d.dateHue; dateSat = d.dateSat; dateTone = d.dateTone; dateAlpha = d.dateAlpha
     }
 
     fun load(p: SharedPreferences) {
@@ -108,6 +109,7 @@ class GlassParams {
         tintMode = p.getInt("tm", tintMode)
         vibrance = p.getFloat("vib", vibrance)
         dateHue = p.getFloat("dh", dateHue)
+        dateSat = p.getFloat("dsat", dateSat)
         dateTone = p.getFloat("dt", dateTone)
         dateAlpha = p.getFloat("da", dateAlpha)
     }
@@ -134,6 +136,7 @@ class GlassParams {
             .putInt("tm", tintMode)
             .putFloat("vib", vibrance)
             .putFloat("dh", dateHue)
+            .putFloat("dsat", dateSat)
             .putFloat("dt", dateTone)
             .putFloat("da", dateAlpha)
             .apply()

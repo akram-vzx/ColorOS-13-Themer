@@ -27,7 +27,7 @@
 <Var name="ckWs3" expression="#ckw0*eq(#ckD3,0)+#ckw1*eq(#ckD3,1)+#ckw2*eq(#ckD3,2)+#ckw3*eq(#ckD3,3)+#ckw4*eq(#ckD3,4)+#ckw5*eq(#ckD3,5)"/>
 <Var name="ckWs4" expression="#ckw0*eq(#ckD4,0)+#ckw1*eq(#ckD4,1)+#ckw2*eq(#ckD4,2)+#ckw3*eq(#ckD4,3)+#ckw4*eq(#ckD4,4)+#ckw5*eq(#ckD4,5)+#ckw6*eq(#ckD4,6)+#ckw7*eq(#ckD4,7)+#ckw8*eq(#ckD4,8)+#ckw9*eq(#ckD4,9)"/>
 <Var name="ckTot" expression="#ckWs1+#ckWs2+#ckwDot+#ckWs3+#ckWs4+4*#ckSp"/>
-<Var name="ckX1" expression="#screen_width/2-#ckTot/2"/>
+<Var name="ckX1" expression="540-#ckTot/2"/>
 <Var name="ckX2" expression="#ckX1+#ckWs1+#ckSp"/>
 <Var name="ckXd" expression="#ckX2+#ckWs2+#ckSp"/>
 <Var name="ckX3" expression="#ckXd+#ckwDot+#ckSp"/>
@@ -35,11 +35,13 @@
 
 @@PICKVARS@@
 
-<!-- Fade-in animation: 1s, progress 0 -> 1 -->
+@@STOREDVARS@@
+
+<!-- Fade-in animation: 1.5s, progress 0 -> 1 (alpha 0 -> 100%) -->
 <Var name="ckAni">
 	<VariableAnimation>
 		<AniFrame value="0" time="0"/>
-		<AniFrame value="1" time="1000"/>
+		<AniFrame value="1" time="1500"/>
 		<AniFrame value="1" time="86400000"/>
 	</VariableAnimation>
 </Var>

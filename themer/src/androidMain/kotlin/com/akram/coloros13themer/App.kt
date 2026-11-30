@@ -49,7 +49,7 @@ import kotlin.math.min
 @Composable
 fun AppRoot(model: AppModel) {
     LaunchedEffect(Unit) { model.restore() }
-    val showBar = model.screen != Screen.Baking && model.screen != Screen.Done
+    val showBar = model.screen == Screen.Setup || model.screen == Screen.Editor
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0F14)).navigationBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (model.tab == Tab.Preview && showBar) {
@@ -60,6 +60,8 @@ fun AppRoot(model: AppModel) {
                     Screen.Editor -> EditorScreen(model)
                     Screen.Baking -> BakingHost(model)
                     Screen.Done -> DoneScreen(model)
+                    Screen.Dock -> DockScreen(model)
+                    Screen.DockBaking -> DockBakingHost(model)
                 }
             }
         }
@@ -154,6 +156,7 @@ fun SetupScreen(model: AppModel) {
                 model.busy = false
             }
         }
+        Btn("Dock (homescreen wallpaper)", Modifier.fillMaxWidth()) { model.message = ""; model.screen = Screen.Dock }
         Label("الملفات التي تختارها تُحفظ داخل التطبيق، ولن تحتاج لاختيارها مرة أخرى.", 12, Dim)
     }
 }
@@ -186,6 +189,7 @@ fun EditorScreen(model: AppModel) {
     val p = model.params
     var panelOpen by remember { mutableStateOf(true) }
     var showOther by remember { mutableStateOf(false) }
+    var target by remember { mutableIntStateOf(0) }   // 0 = clock, 1 = shortcuts
     var askName by remember { mutableStateOf(false) }
     var nameText by remember { mutableStateOf(model.savedName) }
 
@@ -204,7 +208,7 @@ fun EditorScreen(model: AppModel) {
         Box(Modifier.align(Alignment.TopCenter)) {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(Modifier.fixedScaled(Design.SCREEN_W, Design.SCREEN_H, k)) {
-                    LockScene(loaded.assets, p, hm / 60, hm % 60, dateText)
+                    LockScene(loaded.assets, p, model.shortcuts, hm / 60, hm % 60, dateText)
                 }
             }
         }
@@ -224,7 +228,19 @@ fun EditorScreen(model: AppModel) {
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 ) {
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        if (showOther) OtherPanel(p, onResetAll = { p.reset() }) else EditPanel(p)
+                        if (showOther) {
+                            OtherPanel(p, onResetAll = { model.resetAll() })
+                        } else {
+                            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Chip("Clock", target == 0) { target = 0 }
+                                Chip("Shortcuts", target == 1) { target = 1 }
+                            }
+                            if (target == 0) {
+                                EditPanel(p, false, onMatchClock = {})
+                            } else {
+                                EditPanel(model.shortcuts, true, onMatchClock = { model.shortcuts.matchClock(p) })
+                            }
+                        }
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -248,7 +264,7 @@ fun EditorScreen(model: AppModel) {
                         .clickable(enabled = false) {}.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Label("اسم الملف", 16, bold = true)
+                    Label("اسم المجلد", 16, bold = true)
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF0B0F14)).padding(12.dp)) {
                         BasicTextField(
                             value = nameText,
@@ -259,12 +275,12 @@ fun EditorScreen(model: AppModel) {
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    Label("سيُحفظ في Download/liquid glass", 12, Dim)
+                    Label("Download/liquid glass/<الاسم>/lockscreen/lockstyle", 12, Dim)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Btn("إلغاء") { askName = false }
                         Btn("حفظ", primary = true) {
                             askName = false
-                            model.params.save(model.prefs)
+                            model.saveParams()
                             model.savedName = nameText.ifBlank { "lockstyle" }
                             model.groups = planBake(loaded.assets, loaded.ranges)
                             model.screen = Screen.Baking
@@ -306,13 +322,15 @@ fun BakingHost(model: AppModel) {
     BakeScreen(
         a = loaded.assets,
         p = model.params,
+        sp = model.shortcuts,
         sdfs = ready,
         groups = model.groups,
-        onDone = { baked ->
+        onDone = { baked, preview ->
             scope.launch {
                 try {
-                    val path = model.finish(baked, model.savedName)
+                    val path = model.finish(baked, preview, model.savedName)
                     model.resultText = "تم الحفظ:\n$path"
+                    model.doneTo = Screen.Editor
                 } catch (e: Throwable) {
                     model.resultText = "فشل الحفظ:\n$e"
                 }
@@ -335,7 +353,7 @@ fun DoneScreen(model: AppModel) {
     ) {
         Label(model.resultText, 17, bold = true)
         Box(Modifier.padding(top = 20.dp)) {
-            Btn("رجوع للتعديل", primary = true) { model.screen = Screen.Editor }
+            Btn("رجوع", primary = true) { model.screen = model.doneTo }
         }
     }
 }

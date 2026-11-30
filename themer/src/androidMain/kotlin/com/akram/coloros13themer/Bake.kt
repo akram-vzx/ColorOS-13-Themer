@@ -36,6 +36,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -158,9 +162,10 @@ fun downsample(src: Bitmap, s: Int): Bitmap {
 fun BakeScreen(
     a: SceneAssets,
     p: GlassParams,
+    sp: GlassParams,
     sdfs: Map<Int, DigitSdf>,
     groups: List<BakeGroup>,
-    onDone: (Map<String, ByteArray>) -> Unit,
+    onDone: (Map<String, ByteArray>, ByteArray) -> Unit,
     onError: (String) -> Unit
 ) {
     val ss = Design.BAKE_SS
@@ -196,21 +201,34 @@ fun BakeScreen(
                 }
                 done += g.items.size
             }
+            // last step: a screenshot of the whole lock screen (the preview image of the theme)
+            idx = groups.size
+            repeat(10) { withFrameNanos { } }
+            delay(500)
+            val shot = layer.toImageBitmap().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+            if (shot.width != Design.SCREEN_W || shot.height != Design.SCREEN_H) {
+                error("screenshot is ${shot.width}x${shot.height}, expected ${Design.SCREEN_W}x${Design.SCREEN_H}")
+            }
+            val jpg = ByteArrayOutputStream()
+            shot.compress(Bitmap.CompressFormat.JPEG, 92, jpg)
             val out = HashMap<String, ByteArray>()
             for (j in jobs) {
                 val (n, b) = j.await()
                 out[n] = b
             }
-            onDone(out)
+            onDone(out, jpg.toByteArray())
         } catch (e: Throwable) {
             onError(e.toString())
         }
     }
 
+    val finalShot = idx >= groups.size
     val g = groups[min(idx, groups.size - 1)]
+    val nowMin = remember { Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) } }
+    val dateText = remember { SimpleDateFormat("EEEE, d MMMM", Locale.ENGLISH).format(Date()) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
-        val gw = g.rw * ss
-        val gh = g.rh * ss
+        val gw = if (finalShot) Design.SCREEN_W else g.rw * ss
+        val gh = if (finalShot) Design.SCREEN_H else g.rh * ss
         val k = min(constraints.maxWidth.toFloat() / gw, constraints.maxHeight * 0.8f / gh)
         Box(Modifier.align(Alignment.TopStart).padding(top = 24.dp)) {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
@@ -222,12 +240,15 @@ fun BakeScreen(
                             drawLayer(layer)
                         }
                 ) {
-                    key(idx) { BakeScene(a, p, sdfs, g, ss) }
+                    key(idx) {
+                        if (finalShot) LockScene(a, p, sp, nowMin / 60, nowMin % 60, dateText)
+                        else BakeScene(a, p, sp, sdfs, g, ss)
+                    }
                 }
             }
         }
         BasicText(
-            "Baking $done / $total ...",
+            if (finalShot) "Preview image ..." else "Baking $done / $total ...",
             Modifier.align(Alignment.BottomCenter).padding(24.dp),
             style = TextStyle(Color.White, 16.sp)
         )
@@ -265,9 +286,10 @@ fun extractSymbol(icon: Bitmap): Bitmap {
 }
 
 /** Cover-crops a bitmap to the lock screen size. */
-fun coverToScreen(src: Bitmap): Bitmap {
-    val tw = Design.SCREEN_W
-    val th = Design.SCREEN_H
+fun coverToScreen(src: Bitmap): Bitmap = coverTo(src, Design.SCREEN_W, Design.SCREEN_H)
+
+/** Cover-crops a bitmap to [tw] x [th]. */
+fun coverTo(src: Bitmap, tw: Int, th: Int): Bitmap {
     val out = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
     val k = max(tw.toFloat() / src.width, th.toFloat() / src.height)
     val dw = src.width * k
@@ -315,4 +337,62 @@ fun exportZip(
     for ((rel, data) in files) w.file(ls.root + rel, data)
     w.close()
     return bo.toByteArray()
+}
+
+
+/**
+ * Dock bake: renders the dock at its real place with Design.BAKE_SS super-sampling, captures it once,
+ * scales it down and hands the glass + shadow (transparent around) over to [onDone] together with its position.
+ */
+@Composable
+fun DockBakeScreen(
+    bg: ImageBitmap,
+    p: GlassParams,
+    onDone: (Bitmap, Int, Int) -> Unit,
+    onError: (String) -> Unit
+) {
+    val ss = Design.BAKE_SS
+    val layer = rememberGraphicsLayer()
+    val r = remember { dockRegion() }
+    val ex = DockDesign.EX
+    val tw = (r.rw + 2 * ex) * ss
+    val th = (r.rh + 2 * ex) * ss
+
+    LaunchedEffect(Unit) {
+        try {
+            repeat(8) { withFrameNanos { } }
+            delay(300)
+            val img = layer.toImageBitmap()
+            val cap = img.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+            if (cap.width != tw || cap.height != th) error("capture is ${cap.width}x${cap.height}, expected ${tw}x$th")
+            val crop = Bitmap.createBitmap(cap, ex * ss, ex * ss, r.rw * ss, r.rh * ss)
+            val small = withContext(Dispatchers.Default) { downsample(crop, ss) }
+            onDone(small, r.rx, r.ry)
+        } catch (e: Throwable) {
+            onError(e.toString())
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
+        val k = min(constraints.maxWidth.toFloat() / tw, constraints.maxHeight * 0.8f / th)
+        Box(Modifier.align(Alignment.TopStart).padding(top = 24.dp)) {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(
+                    Modifier
+                        .fixedScaled(tw, th, k)
+                        .drawWithContent {
+                            layer.record { this@drawWithContent.drawContent() }
+                            drawLayer(layer)
+                        }
+                ) {
+                    DockBakeScene(bg, p, ss)
+                }
+            }
+        }
+        BasicText(
+            "Baking the dock ...",
+            Modifier.align(Alignment.BottomCenter).padding(24.dp),
+            style = TextStyle(Color.White, 16.sp)
+        )
+    }
 }

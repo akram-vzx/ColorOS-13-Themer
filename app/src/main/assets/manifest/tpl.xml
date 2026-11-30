@@ -7,14 +7,17 @@
 @@CLOCKVARS@@<!--Date and Time -->
 	<Group x="0" y="0">
 @@CLOCK@@	   <Image h="2400" src="bg1.png" w="1080" x="0" y="6"/>
-		<DateTime align="center" color="@@DATECOLOR@@" format="EEEE, d MMMM" size="63" x="540" y="235" typeface="4.ttf"/>
+		<!-- date: same fade-in as the clock (starts at 50%) -->
+		<Group x="0" y="0" alpha="128+127*#ckEase">
+			<DateTime align="center" color="@@DATECOLOR@@" format="EEEE, d MMMM" size="63" x="540" y="235" typeface="4.ttf"/>
+		</Group>
 	</Group>
 
 
 
 <Var name="BtAlpha" expression="#mta0-#DeskMove-255*#DjseaseOQ-#PanelMove-abs(#TempMove/2)*eq(#PanelTouch,0)"/>
 <Var name="BtShow" expression="gt(#mta0,0)*lt(#DjseaseOQ,1)*lt(#DeskMove,255)*lt(#PanelMove,255)"/>
-@@ICONVARS@@<Group x="#homeX" y="400*(#DjseaseOQ)+#PanelMove" alpha="#BtAlpha" pivotX="1080" pivotY="0" scaleX="1+0.2*#DeskOB0" visibility="#BtShow">
+@@ICONVARS@@<Group x="#homeX" y="400*(#DjseaseOQ)+#PanelMove" alpha="#BtAlpha*(0.5+0.5*#ckEase)" pivotX="1080" pivotY="0" scaleX="1+0.2*#DeskOB0" visibility="#BtShow">
 
 
 	<!--相机-->
@@ -61,8 +64,6 @@
 	<Group x="700*#DeskOB3" y="0" alpha="255">
 		<Image x="540" y="#sh-20" align="center" alignV="center" src="Shortcut/Navbar.png"/>
 
-<!--Panel-->
-      <Image x="860" y="85" src="panel/ydt.png" alpha="255" visibility="eq(#ydt,0)"/>
 
 </Group>
 </Group>
@@ -228,10 +229,4 @@
 </Trigger> 
 </Triggers> 
 </Button> 
-<SupportPictorialButton w="1080" h="#screen_height">
-	<Triggers>
-		<Trigger action="up">
-			<IntentCommand action="com.heytap.pictorial.action.START_PICTURE_MODE" category="android.intent.category.DEFAULT" package="com.heytap.pictorial" class="com.heytap.pictorial.ui.slide.PictorialSlideActivity" condition="gt(#touch_begin_x-#touch_x,250)"/>
-		</Trigger>
-	</Triggers>
-</SupportPictorialButton></Lockscreen>
+</Lockscreen>

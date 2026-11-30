@@ -31,14 +31,32 @@ object Design {
     const val FLASH_X = 207
 }
 
+/** The glass dock (shelf) of the home screen wallpaper: size / position measured from the reference image (1080x2412). */
+object DockDesign {
+    const val W = 1080
+    const val H = 2412
+    const val X = 86
+    const val Y = 2038
+    const val BW = 908
+    const val BH = 214
+    /** corner radius of the continuous (Apple-like) rounded rectangle */
+    const val R = 64
+
+    /** In the editor the dock is lifted to this y so that the sliders do not cover it (the bake uses Y). */
+    const val PREVIEW_Y = 520
+
+    /** extra wallpaper around the dock that the glass can see (blur / refraction) */
+    const val EX = 200
+}
+
 /** Every value that is shown in the edit list. All of them are Compose states. */
 class GlassParams {
     /** Blur radius in "dp" (UI_SCALE px). */
-    var blur by mutableFloatStateOf(8f)
-    var refractionHeight by mutableFloatStateOf(0.2f)
-    var refractionAmount by mutableFloatStateOf(0.2f)
+    var blur by mutableFloatStateOf(2.5f)
+    var refractionHeight by mutableFloatStateOf(0.32f)
+    var refractionAmount by mutableFloatStateOf(0.51f)
     /** > 0 turns chromatic aberration on (same behaviour as the glass playground). */
-    var chromatic by mutableFloatStateOf(0f)
+    var chromatic by mutableFloatStateOf(1f)
     /** 0..1, 0.5 (middle) is the default of the adaptive luminance glass. */
     var luminance by mutableFloatStateOf(0.5f)
     /** Degrees. */
@@ -48,9 +66,9 @@ class GlassParams {
     /** 0..2 multiplier of the highlight line width, 1 = default */
     var highlightWidth by mutableFloatStateOf(1f)
     /** 0..2 shadow strength (outside the glass), its angle is always highlightAngle - 90 */
-    var shadowStrength by mutableFloatStateOf(0f)
+    var shadowStrength by mutableFloatStateOf(0.45f)
     /** 0..1 -> shadow reach 2..16 px */
-    var shadowBlur by mutableFloatStateOf(0.3f)
+    var shadowBlur by mutableFloatStateOf(0.09f)
     var shadowOpacity by mutableFloatStateOf(1f)
     /** 0..2 */
     var tintBlend by mutableFloatStateOf(0f)
@@ -76,8 +94,7 @@ class GlassParams {
     var dateTone by mutableFloatStateOf(1f)
     var dateAlpha by mutableFloatStateOf(0.95f)
 
-    fun reset() {
-        val d = GlassParams()
+    fun copyFrom(d: GlassParams) {
         blur = d.blur; refractionHeight = d.refractionHeight; refractionAmount = d.refractionAmount
         chromatic = d.chromatic; luminance = d.luminance
         highlightAngle = d.highlightAngle; highlightStrength = d.highlightStrength; highlightWidth = d.highlightWidth
@@ -88,63 +105,72 @@ class GlassParams {
         dateHue = d.dateHue; dateSat = d.dateSat; dateTone = d.dateTone; dateAlpha = d.dateAlpha
     }
 
-    fun load(p: SharedPreferences) {
-        blur = p.getFloat("blur", blur)
-        refractionHeight = p.getFloat("rh", refractionHeight)
-        refractionAmount = p.getFloat("ra", refractionAmount)
-        chromatic = p.getFloat("ca", chromatic)
-        luminance = p.getFloat("lum", luminance)
-        highlightAngle = p.getFloat("hla2", highlightAngle)
-        highlightStrength = p.getFloat("hls", highlightStrength)
-        highlightWidth = p.getFloat("hw", highlightWidth)
-        shadowStrength = p.getFloat("nhl", shadowStrength)
-        shadowBlur = p.getFloat("sb", shadowBlur)
-        shadowOpacity = p.getFloat("so", shadowOpacity)
-        curveSmooth = p.getFloat("cs2", curveSmooth)
-        cornerSmooth = p.getFloat("cos", cornerSmooth)
-        cornerThreshold = p.getFloat("cth", cornerThreshold)
-        tintBlend = p.getFloat("tb", tintBlend)
-        tintHue = p.getFloat("th", tintHue)
-        tintTone = p.getFloat("tt", tintTone)
-        tintMode = p.getInt("tm", tintMode)
-        vibrance = p.getFloat("vib", vibrance)
-        dateHue = p.getFloat("dh", dateHue)
-        dateSat = p.getFloat("dsat", dateSat)
-        dateTone = p.getFloat("dt", dateTone)
-        dateAlpha = p.getFloat("da", dateAlpha)
+    /** Shortcuts: take the look of the clock (blur / refraction / chromatic are always the clock's anyway). */
+    fun matchClock(c: GlassParams) {
+        luminance = c.luminance
+        highlightAngle = c.highlightAngle; highlightStrength = c.highlightStrength; highlightWidth = c.highlightWidth
+        shadowStrength = c.shadowStrength; shadowBlur = c.shadowBlur; shadowOpacity = c.shadowOpacity
+        tintBlend = c.tintBlend; tintHue = c.tintHue; tintTone = c.tintTone; tintMode = c.tintMode
+        vibrance = c.vibrance
     }
 
-    fun save(p: SharedPreferences) {
+    fun load(p: SharedPreferences, pre: String = "") {
+        blur = p.getFloat(pre + "blur", blur)
+        refractionHeight = p.getFloat(pre + "rh", refractionHeight)
+        refractionAmount = p.getFloat(pre + "ra", refractionAmount)
+        chromatic = p.getFloat(pre + "ca", chromatic)
+        luminance = p.getFloat(pre + "lum", luminance)
+        highlightAngle = p.getFloat(pre + "hla2", highlightAngle)
+        highlightStrength = p.getFloat(pre + "hls", highlightStrength)
+        highlightWidth = p.getFloat(pre + "hw", highlightWidth)
+        shadowStrength = p.getFloat(pre + "nhl", shadowStrength)
+        shadowBlur = p.getFloat(pre + "sb", shadowBlur)
+        shadowOpacity = p.getFloat(pre + "so", shadowOpacity)
+        curveSmooth = p.getFloat(pre + "cs2", curveSmooth)
+        cornerSmooth = p.getFloat(pre + "cos", cornerSmooth)
+        cornerThreshold = p.getFloat(pre + "cth", cornerThreshold)
+        tintBlend = p.getFloat(pre + "tb", tintBlend)
+        tintHue = p.getFloat(pre + "th", tintHue)
+        tintTone = p.getFloat(pre + "tt", tintTone)
+        tintMode = p.getInt(pre + "tm", tintMode)
+        vibrance = p.getFloat(pre + "vib", vibrance)
+        dateHue = p.getFloat(pre + "dh", dateHue)
+        dateSat = p.getFloat(pre + "dsat", dateSat)
+        dateTone = p.getFloat(pre + "dt", dateTone)
+        dateAlpha = p.getFloat(pre + "da", dateAlpha)
+    }
+
+    fun save(p: SharedPreferences, pre: String = "") {
         p.edit()
-            .putFloat("blur", blur)
-            .putFloat("rh", refractionHeight)
-            .putFloat("ra", refractionAmount)
-            .putFloat("ca", chromatic)
-            .putFloat("lum", luminance)
-            .putFloat("hla2", highlightAngle)
-            .putFloat("hls", highlightStrength)
-            .putFloat("hw", highlightWidth)
-            .putFloat("nhl", shadowStrength)
-            .putFloat("sb", shadowBlur)
-            .putFloat("so", shadowOpacity)
-            .putFloat("cs2", curveSmooth)
-            .putFloat("cos", cornerSmooth)
-            .putFloat("cth", cornerThreshold)
-            .putFloat("tb", tintBlend)
-            .putFloat("th", tintHue)
-            .putFloat("tt", tintTone)
-            .putInt("tm", tintMode)
-            .putFloat("vib", vibrance)
-            .putFloat("dh", dateHue)
-            .putFloat("dsat", dateSat)
-            .putFloat("dt", dateTone)
-            .putFloat("da", dateAlpha)
+            .putFloat(pre + "blur", blur)
+            .putFloat(pre + "rh", refractionHeight)
+            .putFloat(pre + "ra", refractionAmount)
+            .putFloat(pre + "ca", chromatic)
+            .putFloat(pre + "lum", luminance)
+            .putFloat(pre + "hla2", highlightAngle)
+            .putFloat(pre + "hls", highlightStrength)
+            .putFloat(pre + "hw", highlightWidth)
+            .putFloat(pre + "nhl", shadowStrength)
+            .putFloat(pre + "sb", shadowBlur)
+            .putFloat(pre + "so", shadowOpacity)
+            .putFloat(pre + "cs2", curveSmooth)
+            .putFloat(pre + "cos", cornerSmooth)
+            .putFloat(pre + "cth", cornerThreshold)
+            .putFloat(pre + "tb", tintBlend)
+            .putFloat(pre + "th", tintHue)
+            .putFloat(pre + "tt", tintTone)
+            .putInt(pre + "tm", tintMode)
+            .putFloat(pre + "vib", vibrance)
+            .putFloat(pre + "dh", dateHue)
+            .putFloat(pre + "dsat", dateSat)
+            .putFloat(pre + "dt", dateTone)
+            .putFloat(pre + "da", dateAlpha)
             .apply()
     }
 }
 
-/** Factory defaults (used by the double-tap reset of every slider). */
+/** Factory defaults of the clock (used by the double-tap reset of every slider). */
 val GlassDefaults = GlassParams()
 
-/** Highlight strength of the shortcuts: 0.75 when the clock is at 1.0, 1.2 when the clock is at 2.0. */
-fun shortcutHighlight(s: Float): Float = if (s <= 1f) 0.75f * s else 0.75f + 0.45f * (s - 1f)
+/** Factory defaults of the shortcuts (same glass, highlight at 75%). */
+val ShortcutDefaults = GlassParams().also { it.highlightStrength = 0.75f }

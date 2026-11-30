@@ -158,18 +158,26 @@ val HueBrush: Brush = Brush.horizontalGradient(
 fun toneBrush(hue: Float): Brush =
     Brush.horizontalGradient(listOf(Color.Black, Color.hsv(hue.coerceIn(0f, 1f) * 360f, 1f, 1f), Color.White))
 
-/** The edit list (like the glass playground). Double tap on a slider = back to its default. */
+/**
+ * The edit list (like the glass playground). Double tap on a slider = back to its default.
+ * [shortcuts] = true edits the shortcuts: they have their own look but always use the clock's blur / refraction /
+ * chromatic aberration, so those sliders are not shown.
+ */
 @Composable
-fun EditPanel(p: GlassParams, modifier: Modifier = Modifier) {
-    val d = GlassDefaults
+fun EditPanel(p: GlassParams, shortcuts: Boolean, onMatchClock: () -> Unit, modifier: Modifier = Modifier) {
+    val d = if (shortcuts) ShortcutDefaults else GlassDefaults
     Column(modifier) {
-        SliderRow("Blur radius", p.blur, 0f..32f, "%.1f".format(p.blur), d.blur) { p.blur = it }
-        SliderRow("Refraction height", p.refractionHeight, 0f..1f, "%.2f".format(p.refractionHeight), d.refractionHeight) { p.refractionHeight = it }
-        SliderRow("Refraction amount", p.refractionAmount, 0f..1f, "%.2f".format(p.refractionAmount), d.refractionAmount) { p.refractionAmount = it }
-        SliderRow(
-            "Chromatic aberration", p.chromatic, 0f..1f,
-            if (p.chromatic > 0f) "on" else "off", d.chromatic
-        ) { p.chromatic = it }
+        if (shortcuts) {
+            Row(Modifier.padding(bottom = 4.dp)) { Btn("Match clock settings", onClick = onMatchClock) }
+        } else {
+            SliderRow("Blur radius", p.blur, 0f..32f, "%.1f".format(p.blur), d.blur) { p.blur = it }
+            SliderRow("Refraction height", p.refractionHeight, 0f..1f, "%.2f".format(p.refractionHeight), d.refractionHeight) { p.refractionHeight = it }
+            SliderRow("Refraction amount", p.refractionAmount, 0f..1f, "%.2f".format(p.refractionAmount), d.refractionAmount) { p.refractionAmount = it }
+            SliderRow(
+                "Chromatic aberration", p.chromatic, 0f..1f,
+                if (p.chromatic > 0f) "on" else "off", d.chromatic
+            ) { p.chromatic = it }
+        }
         SliderRow("Luminance", p.luminance, 0f..1f, "%.2f".format(p.luminance), d.luminance, mid = 0.5f) { p.luminance = it }
         SliderRow("Highlight direction", p.highlightAngle, 0f..360f, "%d°".format(p.highlightAngle.toInt()), d.highlightAngle) { p.highlightAngle = it }
         SliderRow("Highlight strength", p.highlightStrength, 0f..2f, "%.2f".format(p.highlightStrength), d.highlightStrength) { p.highlightStrength = it }

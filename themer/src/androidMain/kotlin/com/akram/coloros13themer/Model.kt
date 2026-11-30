@@ -11,13 +11,14 @@ import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Screen { Setup, Editor, Baking, Done }
+enum class Screen { Setup, Editor, Baking, Done, Dock, DockBaking }
 
 enum class Tab { Edit, Preview }
 
@@ -26,6 +27,63 @@ class Loaded(val assets: SceneAssets, val bgBmp: Bitmap, val bg1Bmp: Bitmap?, va
 class AppModel(val ctx: Context) {
     val prefs = ctx.getSharedPreferences("themer", Context.MODE_PRIVATE)
     val params = GlassParams().also { it.load(prefs) }
+    val shortcuts = GlassParams().also {
+        it.copyFrom(ShortcutDefaults)
+        it.load(prefs, "s_")
+    }
+
+    /** The glass of the home screen dock (same sliders as the clock, same defaults). */
+    val dock = GlassParams().also {
+        it.copyFrom(GlassDefaults)
+        it.load(prefs, "d_")
+    }
+    var dockBase: Bitmap? = null
+    var dockImage: ImageBitmap? by mutableStateOf(null)
+    var doneTo = Screen.Editor
+
+    fun saveParams() {
+        params.save(prefs)
+        shortcuts.save(prefs, "s_")
+        dock.save(prefs, "d_")
+    }
+
+    suspend fun importDockImage(uri: Uri) = withContext(Dispatchers.IO) {
+        try {
+            val src = ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }
+                ?: error("cannot decode image")
+            val cov = coverTo(src, DockDesign.W, DockDesign.H)
+            dockBase = cov
+            dockImage = cov.asImageBitmap()
+            message = ""
+        } catch (e: Throwable) {
+            message = "Image error: $e"
+        }
+        Unit
+    }
+
+    /** Puts the baked glass over the (untouched) wallpaper and stores it in Pictures/liquid glass. */
+    suspend fun saveDock(region: Bitmap, rx: Int, ry: Int): String = withContext(Dispatchers.IO) {
+        val base = dockBase ?: error("no wallpaper")
+        val out = base.copy(Bitmap.Config.ARGB_8888, true)
+        android.graphics.Canvas(out).drawBitmap(region, rx.toFloat(), ry.toFloat(), null)
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val name = "dock_$stamp.png"
+        val rel = Environment.DIRECTORY_PICTURES + "/liquid glass"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, rel)
+        }
+        val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("cannot create $rel/$name")
+        ctx.contentResolver.openOutputStream(uri)!!.use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        "$rel/$name"
+    }
+
+    fun resetAll() {
+        params.copyFrom(GlassDefaults)
+        shortcuts.copyFrom(ShortcutDefaults)
+    }
 
     private val dir = File(ctx.filesDir, "project").also { it.mkdirs() }
     private val zipFile = File(dir, "lockstyle.zip")
@@ -200,8 +258,33 @@ class AppModel(val ctx: Context) {
         out
     }
 
-    /** Builds the zip from the baked PNGs and stores it in Download/liquid glass. */
-    suspend fun finish(baked: Map<String, ByteArray>, name: String): String = withContext(Dispatchers.IO) {
+    /** Writes [data] to Download/<relDir>/<name> (an older copy of the same file is replaced). */
+    private fun saveToDownloads(relDir: String, name: String, mime: String, data: ByteArray) {
+        val rel = Environment.DIRECTORY_DOWNLOADS + "/" + relDir
+        try {
+            ctx.contentResolver.delete(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.DISPLAY_NAME + "=?",
+                arrayOf("$rel/", name)
+            )
+        } catch (_: Throwable) {
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.RELATIVE_PATH, rel)
+        }
+        val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: error("cannot create $rel/$name")
+        ctx.contentResolver.openOutputStream(uri)!!.use { it.write(data) }
+    }
+
+    /**
+     * Builds the lockstyle and stores
+     *   Download/liquid glass/<name>/lockscreen/lockstyle                      (the zip, no extension)
+     *   Download/liquid glass/<name>/picture/res/drawable-xxhdpi/preview_0.jpg (screenshot of the lock screen)
+     */
+    suspend fun finish(baked: Map<String, ByteArray>, preview: ByteArray, name: String): String = withContext(Dispatchers.IO) {
         val l = loaded ?: error("not loaded")
         val ls = lockstyle ?: error("no lockstyle")
         val dateColor = colorHex(toneColor(params.dateHue, params.dateTone, params.dateSat), params.dateAlpha)
@@ -216,14 +299,9 @@ class AppModel(val ctx: Context) {
             symFlash = l.assets.symFlashBmp.toPng()
         )
         val safe = name.trim().ifEmpty { "lockstyle" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, "$safe.zip")
-            put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/liquid glass")
-        }
-        val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error("cannot create the file in Downloads")
-        ctx.contentResolver.openOutputStream(uri)!!.use { it.write(zip) }
-        "Download/liquid glass/$safe.zip"
+        val base = "liquid glass/$safe"
+        saveToDownloads("$base/lockscreen", "lockstyle", "application/octet-stream", zip)
+        saveToDownloads("$base/picture/res/drawable-xxhdpi", "preview_0.jpg", "image/jpeg", preview)
+        "Download/$base/lockscreen/lockstyle\nDownload/$base/picture/res/drawable-xxhdpi/preview_0.jpg"
     }
 }

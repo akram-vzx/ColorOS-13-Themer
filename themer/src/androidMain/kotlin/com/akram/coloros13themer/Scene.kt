@@ -38,6 +38,7 @@ import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.shapes.RoundedRectangle
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -110,7 +111,7 @@ half4 main(float2 coord) {
 
 /** The glass circle of the library (lens + angular highlight). [diameter] px, [ui] = px per "dp". */
 @Composable
-private fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
+private fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassParams, base: GlassParams, modifier: Modifier = Modifier) {
     Box(
         modifier
             .requiredSize(diameter.dp, diameter.dp)
@@ -118,20 +119,20 @@ private fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassPa
                 backdrop = backdrop,
                 shape = { CircleShape },
                 effects = {
-                    commonGlassEffects(p, ui)
+                    commonGlassEffects(p, ui, base)
                     val minDim = size.minDimension
                     lens(
-                        refractionHeight = (p.refractionHeight * minDim * 0.5f).coerceAtLeast(0.01f),
-                        refractionAmount = (p.refractionAmount * minDim).coerceAtLeast(0.01f),
+                        refractionHeight = (base.refractionHeight * minDim * 0.5f).coerceAtLeast(0.01f),
+                        refractionAmount = (base.refractionAmount * minDim).coerceAtLeast(0.01f),
                         depthEffect = true,
-                        chromaticAberration = p.chromatic > 0f
+                        chromaticAberration = base.chromatic > 0f
                     )
                 },
                 highlight = {
                     Highlight(
                         width = (0.5f * ui * p.highlightWidth.coerceAtLeast(0.1f)).dp,
                         style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = (0.5f * shortcutHighlight(p.highlightStrength)).coerceIn(0f, 1f)),
+                            color = Color.White.copy(alpha = (0.5f * p.highlightStrength).coerceIn(0f, 1f)),
                             angle = p.highlightAngle
                         )
                     )
@@ -146,7 +147,7 @@ private fun GlassCircle(diameter: Int, ui: Float, backdrop: Backdrop, p: GlassPa
  * The item is (140 + 2 * PAD) * [s] px wide. [s] = super-sampling (1 preview, 2 bake).
  */
 @Composable
-fun CircleItem(s: Int, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
+fun CircleItem(s: Int, backdrop: Backdrop, p: GlassParams, base: GlassParams, modifier: Modifier = Modifier) {
     val dd = Design.ICON_SIZE * s
     val pad = Design.PAD * s
     val total = dd + 2 * pad
@@ -166,13 +167,13 @@ fun CircleItem(s: Int, backdrop: Backdrop, p: GlassParams, modifier: Modifier = 
                 }
             }
     ) {
-        GlassCircle(dd, Design.UI_SCALE * s, backdrop, p, Modifier.offset(pad.dp, pad.dp))
+        GlassCircle(dd, Design.UI_SCALE * s, backdrop, p, base, Modifier.offset(pad.dp, pad.dp))
     }
 }
 
 /** The whole lock screen, 1080x2400 px (the caller provides Density(1f)). */
 @Composable
-fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: String) {
+fun LockScene(a: SceneAssets, p: GlassParams, sp: GlassParams, hour: Int, minute: Int, dateText: String) {
     val backdrop = rememberLayerBackdrop()
     val sw = Design.SCREEN_W
     val sh = Design.SCREEN_H
@@ -210,9 +211,9 @@ fun LockScene(a: SceneAssets, p: GlassParams, hour: Int, minute: Int, dateText: 
         // shortcuts
         val d = Design.ICON_SIZE
         val iy = Design.ICON_Y - d / 2
-        CircleItem(1, backdrop, p, Modifier.offset { IntOffset(Design.CAMERA_X - d / 2 - pd, iy - pd) })
+        CircleItem(1, backdrop, sp, p, Modifier.offset { IntOffset(Design.CAMERA_X - d / 2 - pd, iy - pd) })
         Image(a.symCamera, null, Modifier.offset { IntOffset(Design.CAMERA_X - d / 2, iy) }.requiredSize(d.dp, d.dp))
-        CircleItem(1, backdrop, p, Modifier.offset { IntOffset(Design.FLASH_X - d / 2 - pd, iy - pd) })
+        CircleItem(1, backdrop, sp, p, Modifier.offset { IntOffset(Design.FLASH_X - d / 2 - pd, iy - pd) })
         Image(a.symFlash, null, Modifier.offset { IntOffset(Design.FLASH_X - d / 2, iy) }.requiredSize(d.dp, d.dp))
         if (a.navbar != null) {
             val nw = a.navbar.width
@@ -248,7 +249,7 @@ class BakeGroup(val items: List<BakeItem>) {
  * capture only contains the glass (+ shadow) with real transparency around the digit template.
  */
 @Composable
-fun BakeScene(a: SceneAssets, p: GlassParams, sdfs: Map<Int, DigitSdf>, g: BakeGroup, s: Int) {
+fun BakeScene(a: SceneAssets, p: GlassParams, sp: GlassParams, sdfs: Map<Int, DigitSdf>, g: BakeGroup, s: Int) {
     val backdrop = rememberLayerBackdrop()
     val w = g.rw * s
     val h = g.rh * s
@@ -287,7 +288,7 @@ fun BakeScene(a: SceneAssets, p: GlassParams, sdfs: Map<Int, DigitSdf>, g: BakeG
                     val sdf = sdfs[k.index]
                     if (sdf != null) GlassDigit(sdf, backdrop, p, a.refDim, m)
                 }
-                is BakeKind.Circle -> CircleItem(s, backdrop, p, m)
+                is BakeKind.Circle -> CircleItem(s, backdrop, sp, p, m)
             }
         }
     }
@@ -305,3 +306,162 @@ fun Modifier.fixedScaled(w: Int, h: Int, k: Float): Modifier =
             scaleY = k
             transformOrigin = TransformOrigin(0f, 0f)
         }
+
+
+// ---------------------------------------------------------------------------------------------
+// Dock (glass shelf for the home screen wallpaper)
+// ---------------------------------------------------------------------------------------------
+
+private const val DockShadowShader = """
+uniform float2 size;
+uniform float2 halfBox;
+uniform float radius;
+uniform float reach;
+uniform float alpha;
+uniform float angle;
+
+half4 main(float2 coord) {
+    float2 c = coord - size * 0.5;
+    float2 q = abs(c) - (halfBox - float2(radius, radius));
+    float2 qm = max(q, float2(0.0, 0.0));
+    float sd = length(qm) + min(max(q.x, q.y), 0.0) - radius;
+    if (sd <= -0.75) {
+        return half4(0.0);
+    }
+    float2 sg = float2(c.x < 0.0 ? -1.0 : 1.0, c.y < 0.0 ? -1.0 : 1.0);
+    float2 n;
+    if (q.x > 0.0 && q.y > 0.0) {
+        n = normalize(qm) * sg;
+    } else if (q.x > q.y) {
+        n = float2(sg.x, 0.0);
+    } else {
+        n = float2(0.0, sg.y);
+    }
+    float cov = clamp(0.5 - sd, 0.0, 1.0);
+    float prof = 1.0 - smoothstep(0.0, reach, max(sd, 0.0));
+    float2 L = float2(cos(angle), sin(angle));
+    float k = clamp(alpha * abs(dot(n, L)) * prof, 0.0, 1.0) * (1.0 - cov);
+    return half4(0.0, 0.0, 0.0, half(k));
+}
+"""
+
+/** The glass shelf (library lens on a continuous rounded rectangle + angular highlight). */
+@Composable
+private fun GlassDock(w: Int, h: Int, r: Float, ui: Float, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .requiredSize(w.dp, h.dp)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { RoundedRectangle(r.dp) },
+                effects = {
+                    commonGlassEffects(p, ui)
+                    val minDim = size.minDimension
+                    lens(
+                        refractionHeight = (p.refractionHeight * minDim * 0.5f).coerceAtLeast(0.01f),
+                        refractionAmount = (p.refractionAmount * minDim).coerceAtLeast(0.01f),
+                        depthEffect = true,
+                        chromaticAberration = p.chromatic > 0f
+                    )
+                },
+                highlight = {
+                    Highlight(
+                        width = (0.5f * ui * p.highlightWidth.coerceAtLeast(0.1f)).dp,
+                        style = HighlightStyle.Default(
+                            color = Color.White.copy(alpha = (0.5f * p.highlightStrength).coerceIn(0f, 1f)),
+                            angle = p.highlightAngle
+                        )
+                    )
+                },
+                shadow = null
+            )
+    )
+}
+
+/** The dock with its shadow behind it (outside only). Size = (BW + 2 PAD) x (BH + 2 PAD), times [s]. */
+@Composable
+fun DockItem(s: Int, backdrop: Backdrop, p: GlassParams, modifier: Modifier = Modifier) {
+    val pad = Design.PAD * s
+    val gw = DockDesign.BW * s
+    val gh = DockDesign.BH * s
+    val shader = remember { RuntimeShader(DockShadowShader) }
+    Box(
+        modifier
+            .requiredSize((gw + 2 * pad).dp, (gh + 2 * pad).dp)
+            .drawBehind {
+                val a = (0.5f * p.shadowStrength).coerceIn(0f, 1f) * p.shadowOpacity.coerceIn(0f, 1f)
+                if (a > 0.001f) {
+                    shader.setFloatUniform("size", size.width, size.height)
+                    shader.setFloatUniform("halfBox", gw / 2f, gh / 2f)
+                    shader.setFloatUniform("radius", (DockDesign.R * s).toFloat())
+                    shader.setFloatUniform("reach", (2f + p.shadowBlur.coerceIn(0f, 1f) * 14f) * s)
+                    shader.setFloatUniform("alpha", a)
+                    shader.setFloatUniform("angle", ((p.highlightAngle - 90f) * PI / 180.0).toFloat())
+                    drawRect(ShaderBrush(shader))
+                }
+            }
+    ) {
+        GlassDock(gw, gh, (DockDesign.R * s).toFloat(), Design.UI_SCALE * s, backdrop, p, Modifier.offset(pad.dp, pad.dp))
+    }
+}
+
+/** Editor scene: the wallpaper (1080x2412) with the dock lifted by [dy] px so that the sliders do not cover it. */
+@Composable
+fun DockPreviewScene(bg: ImageBitmap, p: GlassParams, dy: Int) {
+    val backdrop = rememberLayerBackdrop()
+    Box(Modifier.requiredSize(DockDesign.W.dp, DockDesign.H.dp)) {
+        Image(bg, null, Modifier.requiredSize(DockDesign.W.dp, DockDesign.H.dp).layerBackdrop(backdrop))
+        DockItem(
+            1, backdrop, p,
+            Modifier.offset { IntOffset(DockDesign.X - Design.PAD, DockDesign.Y + dy - Design.PAD) }
+        )
+    }
+}
+
+/** Where (in wallpaper px) the captured part of the dock bake starts, and its size at scale 1. */
+class DockRegion(val rx: Int, val ry: Int, val rw: Int, val rh: Int)
+
+fun dockRegion(): DockRegion = DockRegion(
+    DockDesign.X - Design.PAD, DockDesign.Y - Design.PAD,
+    DockDesign.BW + 2 * Design.PAD, DockDesign.BH + 2 * Design.PAD
+)
+
+/**
+ * The dock at its real place, rendered [s] times bigger. The wallpaper around is only the backdrop (it is erased
+ * afterwards), so the capture holds just the glass + shadow with transparency around it.
+ */
+@Composable
+fun DockBakeScene(bg: ImageBitmap, p: GlassParams, s: Int) {
+    val backdrop = rememberLayerBackdrop()
+    val r = dockRegion()
+    val ex = DockDesign.EX
+    val tw = (r.rw + 2 * ex) * s
+    val th = (r.rh + 2 * ex) * s
+    val ox = r.rx - ex
+    val oy = r.ry - ex
+    Box(Modifier.requiredSize(tw.dp, th.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Box(
+            Modifier
+                .requiredSize(tw.dp, th.dp)
+                .layerBackdrop(backdrop)
+                .drawBehind {
+                    val sx = max(ox, 0)
+                    val sy = max(oy, 0)
+                    val ex2 = min(ox + r.rw + 2 * ex, DockDesign.W)
+                    val ey2 = min(oy + r.rh + 2 * ex, DockDesign.H)
+                    if (ex2 > sx && ey2 > sy) {
+                        drawImage(
+                            bg,
+                            srcOffset = IntOffset(sx, sy),
+                            srcSize = IntSize(ex2 - sx, ey2 - sy),
+                            dstOffset = IntOffset((sx - ox) * s, (sy - oy) * s),
+                            dstSize = IntSize((ex2 - sx) * s, (ey2 - sy) * s),
+                            filterQuality = FilterQuality.High
+                        )
+                    }
+                }
+        )
+        Box(Modifier.requiredSize(tw.dp, th.dp).drawBehind { drawRect(Color.Black, blendMode = BlendMode.Clear) })
+        DockItem(s, backdrop, p, Modifier.offset { IntOffset(ex * s, ex * s) })
+    }
+}

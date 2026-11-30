@@ -15,6 +15,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        model.params.save(model.prefs)
+        model.saveParams()
     }
 }

@@ -46,9 +46,10 @@ fun toneColor(hue: Float, tone: Float, sat: Float = 1f): Color {
 /**
  * Effects shared by the digits and the circles, applied in the same order as the library demos:
  * colour controls (luminance, vibrance) -> tint -> blur.
- * [ui] = how many pixels one "dp" of the library demos is worth.
+ * [ui] = how many pixels one "dp" of the library demos is worth. [base] = where the blur radius comes from
+ * (the shortcuts use the clock's blur).
  */
-fun BackdropEffectScope.commonGlassEffects(p: GlassParams, ui: Float) {
+fun BackdropEffectScope.commonGlassEffects(p: GlassParams, ui: Float, base: GlassParams = p) {
     // luminance: manual value, middle = default. Both directions keep the contrast (up = lit glass, down = dark glass)
     val raw = p.luminance * 2f - 1f
     val l = sign(raw) * raw * raw
@@ -80,7 +81,7 @@ fun BackdropEffectScope.commonGlassEffects(p: GlassParams, ui: Float) {
     }
     // ---- blur (scaled by luminance like the adaptive glass demo: 8dp -> 16dp / 2dp) ----
     val blurFactor = if (l > 0f) lerp(1f, 2f, l) else lerp(1f, 0.25f, -l)
-    blur((p.blur * ui * blurFactor).coerceAtLeast(0.01f))
+    blur((base.blur * ui * blurFactor).coerceAtLeast(0.01f))
 }
 
 /**

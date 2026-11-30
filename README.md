@@ -24,3 +24,9 @@ position (full 1080x2400 resolution) and the rectangle is cropped. `t*.png` high
 ## v4
 - Fixed the start crash (`nativePtr is null`): a colour filter that does nothing is a null filter in Skia; such steps are skipped now.
 - New tab "Preview": pick a lockstyle zip or a whole `.theme` (lockscreen/lockstyle inside) and preview its lock screen. Nothing is saved.
+
+## v5
+- Shortcuts have their own settings (blur / refraction / chromatic come from the clock) + "Match clock settings".
+- Output: Download/liquid glass/<name>/lockscreen/lockstyle and .../picture/res/drawable-xxhdpi/preview_0.jpg
+- Fixed a variable name collision in the manifest (ckP2) that broke the slot-2 copy selection.
+- New "Dock" tool: glass shelf for the home screen wallpaper, saved to Pictures/liquid glass.

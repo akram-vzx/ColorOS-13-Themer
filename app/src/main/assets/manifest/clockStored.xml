@@ -7,11 +7,11 @@
 <Var name="ckSXd" expression="#ckXd" const="true"/>
 <Var name="ckSX3" expression="#ckX3" const="true"/>
 <Var name="ckSX4" expression="#ckX4" const="true"/>
-<Var name="ckSS1" expression="100+#ckD1*10+#ckP1" const="true"/>
-<Var name="ckSS2" expression="200+#ckD2*10+#ckP2" const="true"/>
-<Var name="ckSSd" expression="#ckPd" const="true"/>
-<Var name="ckSS3" expression="300+#ckD3*10+#ckP3" const="true"/>
-<Var name="ckSS4" expression="400+#ckD4*10+#ckP4" const="true"/>
+<Var name="ckSS1" expression="100+#ckD1*10+#ckPk1" const="true"/>
+<Var name="ckSS2" expression="200+#ckD2*10+#ckPk2" const="true"/>
+<Var name="ckSSd" expression="#ckPkd" const="true"/>
+<Var name="ckSS3" expression="300+#ckD3*10+#ckPk3" const="true"/>
+<Var name="ckSS4" expression="400+#ckD4*10+#ckPk4" const="true"/>
 <Var name="ckBoot">
 	<VariableAnimation>
 		<AniFrame value="0" time="0"/>
@@ -26,10 +26,10 @@
 		<VariableCommand name="ckSXd" expression="#ckXd" delay="80"/>
 		<VariableCommand name="ckSX3" expression="#ckX3" delay="80"/>
 		<VariableCommand name="ckSX4" expression="#ckX4" delay="80"/>
-		<VariableCommand name="ckSS1" expression="100+#ckD1*10+#ckP1" delay="80"/>
-		<VariableCommand name="ckSS2" expression="200+#ckD2*10+#ckP2" delay="80"/>
-		<VariableCommand name="ckSSd" expression="#ckPd" delay="80"/>
-		<VariableCommand name="ckSS3" expression="300+#ckD3*10+#ckP3" delay="80"/>
-		<VariableCommand name="ckSS4" expression="400+#ckD4*10+#ckP4" delay="80"/>
+		<VariableCommand name="ckSS1" expression="100+#ckD1*10+#ckPk1" delay="80"/>
+		<VariableCommand name="ckSS2" expression="200+#ckD2*10+#ckPk2" delay="80"/>
+		<VariableCommand name="ckSSd" expression="#ckPkd" delay="80"/>
+		<VariableCommand name="ckSS3" expression="300+#ckD3*10+#ckPk3" delay="80"/>
+		<VariableCommand name="ckSS4" expression="400+#ckD4*10+#ckPk4" delay="80"/>
 	</Trigger>
 </Var>

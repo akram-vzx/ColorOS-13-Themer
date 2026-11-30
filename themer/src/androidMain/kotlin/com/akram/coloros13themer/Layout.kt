@@ -85,17 +85,17 @@ private fun pickVars(r: ClockRanges): String {
         val hi = digits.joinToString("+") { d -> "${f2(r.digit[slot * 10 + d]!!.t2)}*eq(#ckD$slot,$d)" }
         sb.append("<Var name=\"ckLo$slot\" expression=\"$lo\"/>\n")
         sb.append("<Var name=\"ckHi$slot\" expression=\"$hi\"/>\n")
-        sb.append("<Var name=\"ckP$slot\" expression=\"ge(#ckX$slot,#ckLo$slot)+ge(#ckX$slot,#ckHi$slot)\"/>\n")
+        sb.append("<Var name=\"ckPk$slot\" expression=\"ge(#ckX$slot,#ckLo$slot)+ge(#ckX$slot,#ckHi$slot)\"/>\n")
     }
-    sb.append("<Var name=\"ckPd\" expression=\"ge(#ckXd,${f2(r.dot.t1)})+ge(#ckXd,${f2(r.dot.t2)})\"/>\n")
+    sb.append("<Var name=\"ckPkd\" expression=\"ge(#ckXd,${f2(r.dot.t1)})+ge(#ckXd,${f2(r.dot.t2)})\"/>\n")
     return sb.toString()
 }
 
 private fun clockGroup(): String {
     val pad = Design.PAD
     val sb = StringBuilder()
-    sb.append("\t<!-- Clock: only the fade-in (alpha 0 -> 100%, 1.5s), it replays every time the lock screen is shown -->\n")
-    sb.append("\t<Group x=\"0\" y=\"0\" alpha=\"255*#ckEase\">\n")
+    sb.append("\t<!-- Clock: only the fade-in (alpha 50% -> 100%, 1s), it replays every time the lock screen is shown -->\n")
+    sb.append("\t<Group x=\"0\" y=\"0\" alpha=\"128+127*#ckEase\">\n")
     sb.append("\t\t<!-- baked glass digits (with a ${pad}px transparent margin for the shadow).\n")
     sb.append("\t\t     file = time_{slot}{digit}{copy}.png  (copy: 0 left, 1 middle, 2 right) -->\n")
     for (slot in 1..4) {

@@ -37,11 +37,11 @@
 
 @@STOREDVARS@@
 
-<!-- Fade-in animation: 1.5s, progress 0 -> 1 (alpha 0 -> 100%) -->
+<!-- Fade-in animation: 1s, progress 0 -> 1 (alpha 50% -> 100%) -->
 <Var name="ckAni">
 	<VariableAnimation>
 		<AniFrame value="0" time="0"/>
-		<AniFrame value="1" time="1500"/>
+		<AniFrame value="1" time="1000"/>
 		<AniFrame value="1" time="86400000"/>
 	</VariableAnimation>
 </Var>

@@ -12,14 +12,26 @@ android {
         applicationId = "com.akram.coloros13themer"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        // versionCode grows with every GitHub Actions run, so a new build always installs over the old one
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        // the version is set in gradle.properties (appVersion=1.0)
+        versionName = providers.gradleProperty("appVersion").get()
+    }
+
+    // The same key signs every build: that is what allows updating the app without uninstalling it.
+    signingConfigs {
+        create("release") {
+            storeFile = file("coloros-themer.keystore")
+            storePassword = "coloros13"
+            keyAlias = "themer"
+            keyPassword = "coloros13"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures {

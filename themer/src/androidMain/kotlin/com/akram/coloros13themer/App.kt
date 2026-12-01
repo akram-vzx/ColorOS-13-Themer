@@ -112,7 +112,7 @@ fun SetupScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Label("ColorOS Themer", 26, bold = true)
-        Label("Liquid glass lock screen", 14, Dim)
+        Label("Liquid glass lock screen  ·  v${model.versionName}", 14, Dim)
 
         FileRow(
             title = "lockstyle (zip)",

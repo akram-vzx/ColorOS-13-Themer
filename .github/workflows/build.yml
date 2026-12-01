@@ -25,15 +25,6 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" --list 2>/dev/null | grep -E "platforms;android-3|build-tools;3" | head -n 20 || true
 
-      - name: Debug keystore
-        run: |
-          mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
-              -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build release APK
@@ -51,7 +42,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VER=$(grep '^appVersion=' gradle.properties | cut -d= -f2 | tr -d '\r ')
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
-          cp "$APK" ColorOS-Themer.apk
+          cp "$APK" "ColorOS-Themer-v${VER}.apk"
           gh release delete latest -y --cleanup-tag || true
-          gh release create latest ColorOS-Themer.apk --title "ColorOS Themer (latest)" --notes "Automatic build"
+          gh release delete "v${VER}" -y --cleanup-tag || true
+          gh release create "v${VER}" "ColorOS-Themer-v${VER}.apk" --title "ColorOS Themer v${VER}" --notes "Build #${GITHUB_RUN_NUMBER}" --latest

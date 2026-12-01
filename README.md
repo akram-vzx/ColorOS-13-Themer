@@ -30,3 +30,7 @@ position (full 1080x2400 resolution) and the rectangle is cropped. `t*.png` high
 - Output: Download/liquid glass/<name>/lockscreen/lockstyle and .../picture/res/drawable-xxhdpi/preview_0.jpg
 - Fixed a variable name collision in the manifest (ckP2) that broke the slot-2 copy selection.
 - New "Dock" tool: glass shelf for the home screen wallpaper, saved to Pictures/liquid glass.
+
+## v1.0 (release process)
+- `appVersion` in gradle.properties is the version (shown in the app, release tag `v<appVersion>`). Bump it for a new release.
+- `versionCode` = GitHub Actions run number, signed with `app/coloros-themer.keystore` -> every build updates the installed app.

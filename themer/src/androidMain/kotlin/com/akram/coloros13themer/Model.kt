@@ -90,6 +90,12 @@ class AppModel(val ctx: Context) {
     private val bgFile = File(dir, "bg.png")
     private val bg1File = File(dir, "bg1.png")
 
+    val versionName: String = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
+    } catch (_: Throwable) {
+        ""
+    }
+
     var screen by mutableStateOf(Screen.Setup)
     var tab by mutableStateOf(Tab.Edit)
 

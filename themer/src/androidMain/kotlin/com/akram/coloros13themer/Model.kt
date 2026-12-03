@@ -4,11 +4,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -18,9 +21,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Screen { Setup, Editor, Baking, Done, Dock, DockBaking }
+enum class Screen {
+    Home, Setup, Editor, Baking, Done, Dock, DockBaking, Preview,
+    IconStart, IconSelect, IconSample, IconEditor, IconBaking
+}
 
-enum class Tab { Edit, Preview }
+/** An app that has a launcher icon. */
+class AppEntry(val pkg: String, val label: String, val thumb: ImageBitmap)
 
 class Loaded(val assets: SceneAssets, val bgBmp: Bitmap, val bg1Bmp: Bitmap?, val ranges: ClockRanges)
 
@@ -45,6 +52,7 @@ class AppModel(val ctx: Context) {
         params.save(prefs)
         shortcuts.save(prefs, "s_")
         dock.save(prefs, "d_")
+        iconParams.save(prefs)
     }
 
     suspend fun importDockImage(uri: Uri) = withContext(Dispatchers.IO) {
@@ -96,8 +104,7 @@ class AppModel(val ctx: Context) {
         ""
     }
 
-    var screen by mutableStateOf(Screen.Setup)
-    var tab by mutableStateOf(Tab.Edit)
+    var screen by mutableStateOf(Screen.Home)
 
     // ---- preview tab (nothing here is saved) ----
     var previewSource: LockStyle? by mutableStateOf(null)
@@ -262,6 +269,123 @@ class AppModel(val ctx: Context) {
         val out = HashMap<Int, DigitSdf>()
         a.masks.forEachIndexed { i, mask -> out[i] = buildDigitSdf(mask, Design.BAKE_SS) }
         out
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Icon maker
+    // ---------------------------------------------------------------------------------------------
+    val iconParams = IconParams().also { it.load(prefs) }
+    var iconXmlText: String? by mutableStateOf(null)
+    var iconXmlName by mutableStateOf("")
+    /** package -> icon file name already used in allApps.xml */
+    var iconExisting: Map<String, String> = emptyMap()
+    var iconApps: List<AppEntry> by mutableStateOf(emptyList())
+    /** 0 = only apps without a custom icon, 1 = all apps */
+    var iconMode by mutableIntStateOf(0)
+    val iconSelected = mutableStateListOf<String>()
+    var iconSample: String? by mutableStateOf(null)
+    var iconCustom: Bitmap? = null
+    var iconCustomImage: ImageBitmap? by mutableStateOf(null)
+    var iconDone by mutableIntStateOf(0)
+    var iconTotal by mutableIntStateOf(0)
+    private var iconMask: Bitmap? = null
+
+    fun iconMaskBitmap(): Bitmap {
+        iconMask?.let { return it }
+        val b = ctx.assets.open("icon/mask.png").use { BitmapFactory.decodeStream(it) }
+        iconMask = b
+        return b
+    }
+
+    suspend fun loadIconXml(uri: Uri) = withContext(Dispatchers.IO) {
+        try {
+            val text = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }.toString(Charsets.UTF_8)
+            val map = LinkedHashMap<String, String>()
+            for (m in Regex("<icon\\b[^>]*>").findAll(text)) {
+                val tag = m.value
+                val name = Regex("name\\s*=\\s*\"([^\"]*)\"").find(tag)?.groupValues?.get(1)
+                val pkg = Regex("package\\s*=\\s*\"([^\"]*)\"").find(tag)?.groupValues?.get(1)
+                if (name != null && pkg != null && !map.containsKey(pkg)) map[pkg] = name
+            }
+            if (map.isEmpty() && !text.contains("<iconinfo")) error("this is not an allApps.xml file")
+            iconXmlText = text
+            iconExisting = map
+            iconXmlName = queryName(uri) ?: "allApps.xml"
+            message = ""
+        } catch (e: Throwable) {
+            iconXmlText = null
+            message = "allApps.xml error: $e"
+        }
+        Unit
+    }
+
+    /** Every app that has a launcher icon, with a small thumbnail. */
+    suspend fun loadApps() = withContext(Dispatchers.Default) {
+        val pm = ctx.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val seen = HashSet<String>()
+        val out = ArrayList<AppEntry>()
+        for (ri in pm.queryIntentActivities(intent, 0)) {
+            val pkg = ri.activityInfo.packageName
+            if (!seen.add(pkg) || pkg == ctx.packageName) continue
+            try {
+                val label = ri.loadLabel(pm).toString()
+                val thumb = drawableToIconBitmap(pm.getApplicationIcon(pkg), 96).asImageBitmap()
+                out.add(AppEntry(pkg, label, thumb))
+            } catch (_: Throwable) {
+            }
+        }
+        out.sortBy { it.label.lowercase() }
+        iconApps = out
+    }
+
+    /** The icon picture of an app (full size). */
+    fun iconFull(pkg: String): Bitmap = drawableToIconBitmap(ctx.packageManager.getApplicationIcon(pkg), 288)
+
+    suspend fun importIconImage(uri: Uri) = withContext(Dispatchers.IO) {
+        try {
+            val src = ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }
+                ?: error("cannot decode image")
+            iconCustom = src
+            iconCustomImage = src.asImageBitmap()
+            message = ""
+        } catch (e: Throwable) {
+            message = "Image error: $e"
+        }
+        Unit
+    }
+
+    /** Renders every selected icon (240x240, SSAA), saves them and the updated allApps.xml. */
+    suspend fun applyIcons(): String = withContext(Dispatchers.Default) {
+        val settings = iconParams.snapshot()
+        val renderer = IconRenderer(iconMaskBitmap(), Design.BAKE_SS * 2)
+        val pkgs = iconSelected.toList()
+        iconTotal = pkgs.size
+        iconDone = 0
+        val single = pkgs.size == 1
+        val newEntries = ArrayList<Pair<String, String>>()
+        for (pkg in pkgs) {
+            val existing = iconExisting[pkg]
+            val name = existing ?: "$pkg.png"
+            val src: Bitmap = if (single && iconCustom != null) iconCustom!! else iconFull(pkg)
+            val s = if (single) settings else settings.copy(imgScale = 1f, imgX = 0f, imgY = 0f)
+            val bmp = renderer.render(src, s)
+            saveToDownloads("liquid glass/icons", name, "image/png", bmp.toPng())
+            bmp.recycle()
+            if (existing == null) newEntries.add(name to pkg)
+            iconDone++
+        }
+        // new copy of allApps.xml with the new names added
+        val xml = iconXmlText ?: ""
+        val add = newEntries.joinToString("") { "<icon name=\"${it.first}\" package=\"${it.second}\"/>\n" }
+        val out = if (xml.contains("</iconinfo>")) {
+            val i = xml.lastIndexOf("</iconinfo>")
+            xml.substring(0, i).trimEnd() + "\n" + add + xml.substring(i)
+        } else {
+            xml.trimEnd() + "\n" + add + "</iconinfo>\n"
+        }
+        saveToDownloads("liquid glass/icons", "allApps.xml", "text/xml", out.toByteArray(Charsets.UTF_8))
+        "Download/liquid glass/icons\n${pkgs.size} icons, ${newEntries.size} new in allApps.xml"
     }
 
     /** Writes [data] to Download/<relDir>/<name> (an older copy of the same file is replaced). */

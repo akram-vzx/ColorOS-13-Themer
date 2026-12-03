@@ -34,3 +34,8 @@ position (full 1080x2400 resolution) and the rectangle is cropped. `t*.png` high
 ## v1.0 (release process)
 - `appVersion` in gradle.properties is the version (shown in the app, release tag `v<appVersion>`). Bump it for a new release.
 - `versionCode` = GitHub Actions run number, signed with `app/coloros-themer.keystore` -> every build updates the installed app.
+
+## v1.1 work
+- Home screen with 4 tools (Edit lockscreen / Dock / Preview lockscreen / Icon maker), no bottom bar.
+- Icon maker: allApps.xml + app icons -> 240x240 liquid glass icons in Download/liquid glass/icons + updated allApps.xml.
+  The edge lighting is a Kotlin port of the liquid-composer "chiclet" highlights (verified against its own export).

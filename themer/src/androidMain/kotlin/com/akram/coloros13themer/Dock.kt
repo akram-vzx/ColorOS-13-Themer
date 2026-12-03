@@ -52,7 +52,7 @@ fun DockScreen(model: AppModel) {
             Label("Dock", 26, bold = true)
             Label("رف زجاجي لخلفية الشاشة الرئيسية. اختر صورة الخلفية، وستُقص إلى 1080×2412.", 14, Dim)
             Btn("اختيار صورة الخلفية", primary = true) { pick.launch(arrayOf("image/*")) }
-            Btn("رجوع") { model.screen = Screen.Setup }
+            Btn("رجوع") { model.screen = Screen.Home }
             if (model.message.isNotEmpty()) Label(model.message, 13, Color(0xFFFF8A80))
         }
         return
@@ -92,7 +92,7 @@ fun DockScreen(model: AppModel) {
                         EditPanel(p, false, onMatchClock = {})
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("Back") { model.saveParams(); model.screen = Screen.Setup }
+                        Btn("Back") { model.saveParams(); model.screen = Screen.Home }
                         Btn("Image") { pick.launch(arrayOf("image/*")) }
                         Btn("Save", Modifier.weight(1f), primary = true) {
                             model.saveParams()

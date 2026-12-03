@@ -443,60 +443,66 @@ class ManifestRenderer(private val ls: LockStyle, private val cacheDir: File) {
     }
 }
 
-/** Second tab: pick a lockstyle (or a whole .theme), press Preview, see its lock screen. Nothing is saved. */
+/** Pick a lockstyle (or a whole .theme), press Preview, see its lock screen. Nothing is saved. */
 @Composable
 fun PreviewScreen(model: AppModel) {
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { model.loadPreviewSource(uri) }
     }
-    val nowMin = remember { currentMinutes() }
-    var minutes by remember { mutableIntStateOf(nowMin) }
     val renderer = model.previewRenderer
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label("Preview", 20, bold = true)
-            Label("اختر ملف lockstyle أو ملف الثيم (.theme) كاملًا. لا يتم حفظ شيء.", 12, Dim)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn(if (model.previewSource != null) "تبديل الملف" else "اختيار ملف") { pick.launch(arrayOf("*/*")) }
-                Btn("معاينة", primary = true, enabled = model.previewSource != null && !model.busy) { model.buildPreview() }
-            }
+    if (renderer == null) {
+        // same layout as the dock chooser
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Label("Preview", 26, bold = true)
+            Label("اختر ملف lockstyle أو ملف الثيم (.theme) كاملًا ثم اضغط معاينة. لا يتم حفظ شيء.", 14, Dim)
+            Btn(if (model.previewSource != null) "تبديل الملف" else "اختيار ملف", primary = model.previewSource == null) { pick.launch(arrayOf("*/*")) }
             Label(if (model.previewName.isNotEmpty()) model.previewName else "لم يتم اختيار ملف", 13, Dim)
+            Btn("معاينة", primary = true, enabled = model.previewSource != null) { model.buildPreview() }
+            Btn("رجوع") { model.screen = Screen.Home }
             if (model.previewError.isNotEmpty()) Label(model.previewError, 13, Color(0xFFFF8A80))
         }
+        return
+    }
 
+    val nowMin = remember { currentMinutes() }
+    var minutes by remember { mutableIntStateOf(nowMin) }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn("رجوع") { model.previewRenderer = null }
+            Btn("تبديل الملف") { model.previewRenderer = null; pick.launch(arrayOf("*/*")) }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (renderer != null) {
-                val ops by produceState<List<DrawOp>>(emptyList(), renderer, minutes) {
-                    value = withContext(Dispatchers.Default) {
-                        try {
-                            renderer.render(minutes / 60, minutes % 60)
-                        } catch (e: Throwable) {
-                            emptyList()
-                        }
+            val ops by produceState<List<DrawOp>>(emptyList(), renderer, minutes) {
+                value = withContext(Dispatchers.Default) {
+                    try {
+                        renderer.render(minutes / 60, minutes % 60)
+                    } catch (e: Throwable) {
+                        emptyList()
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val k = min(constraints.maxWidth.toFloat() / Design.SCREEN_W, constraints.maxHeight.toFloat() / Design.SCREEN_H)
-                    Box(Modifier.align(Alignment.TopCenter)) {
-                        CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                            Box(Modifier.fixedScaled(Design.SCREEN_W, Design.SCREEN_H, k)) {
-                                PreviewCanvas(ops)
-                            }
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val k = min(constraints.maxWidth.toFloat() / Design.SCREEN_W, constraints.maxHeight.toFloat() / Design.SCREEN_H)
+                Box(Modifier.align(Alignment.TopCenter)) {
+                    CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                        Box(Modifier.fixedScaled(Design.SCREEN_W, Design.SCREEN_H, k)) {
+                            PreviewCanvas(ops)
                         }
                     }
                 }
             }
         }
-
-        if (renderer != null) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
-                SliderRow(
-                    "Time", minutes.toFloat(), 0f..1439f,
-                    "%02d:%02d".format(minutes / 60, minutes % 60), nowMin.toFloat()
-                ) { minutes = it.roundToInt().coerceIn(0, 1439) }
-            }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+            SliderRow(
+                "Time", minutes.toFloat(), 0f..1439f,
+                "%02d:%02d".format(minutes / 60, minutes % 60), nowMin.toFloat()
+            ) { minutes = it.roundToInt().coerceIn(0, 1439) }
         }
     }
 }

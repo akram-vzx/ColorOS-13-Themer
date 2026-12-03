@@ -1,5 +1,6 @@
 package com.akram.coloros13themer
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -49,48 +50,61 @@ import kotlin.math.min
 @Composable
 fun AppRoot(model: AppModel) {
     LaunchedEffect(Unit) { model.restore() }
-    val showBar = model.screen == Screen.Setup || model.screen == Screen.Editor
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B0F14)).navigationBarsPadding()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (model.tab == Tab.Preview && showBar) {
-                PreviewScreen(model)
-            } else {
-                when (model.screen) {
-                    Screen.Setup -> SetupScreen(model)
-                    Screen.Editor -> EditorScreen(model)
-                    Screen.Baking -> BakingHost(model)
-                    Screen.Done -> DoneScreen(model)
-                    Screen.Dock -> DockScreen(model)
-                    Screen.DockBaking -> DockBakingHost(model)
-                }
-            }
+    val busyScreen = model.screen == Screen.Baking || model.screen == Screen.DockBaking || model.screen == Screen.IconBaking
+    BackHandler(enabled = model.screen != Screen.Home && !busyScreen) { model.screen = backTarget(model) }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0F14)).navigationBarsPadding()) {
+        when (model.screen) {
+            Screen.Home -> HomeScreen(model)
+            Screen.Setup -> SetupScreen(model)
+            Screen.Editor -> EditorScreen(model)
+            Screen.Baking -> BakingHost(model)
+            Screen.Done -> DoneScreen(model)
+            Screen.Dock -> DockScreen(model)
+            Screen.DockBaking -> DockBakingHost(model)
+            Screen.Preview -> PreviewScreen(model)
+            Screen.IconStart -> IconStartScreen(model)
+            Screen.IconSelect -> IconSelectScreen(model)
+            Screen.IconSample -> IconSampleScreen(model)
+            Screen.IconEditor -> IconEditorScreen(model)
+            Screen.IconBaking -> IconBakingHost(model)
         }
-        if (showBar) BottomBar(model)
     }
 }
 
-@Composable
-fun TabItem(title: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Accent else Color(0xFF2B3542))
-            .clickable { onClick() }
-            .padding(vertical = 11.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Label(title, 15, if (selected) Color(0xFF04121F) else Ink, bold = true)
-    }
+private fun backTarget(model: AppModel): Screen = when (model.screen) {
+    Screen.Editor -> Screen.Setup
+    Screen.Done -> model.doneTo
+    Screen.IconSelect -> Screen.IconStart
+    Screen.IconSample -> Screen.IconSelect
+    Screen.IconEditor -> if (model.iconSelected.size > 1) Screen.IconSample else Screen.IconSelect
+    else -> Screen.Home
 }
 
 @Composable
-fun BottomBar(model: AppModel) {
-    Row(
-        Modifier.fillMaxWidth().background(Color(0xFF121820)).padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+private fun HomeCard(title: String, subtitle: String, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF151C25))
+            .clickable { onClick() }.padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        TabItem("Edit", model.tab == Tab.Edit, Modifier.weight(1f)) { model.tab = Tab.Edit }
-        TabItem("Preview", model.tab == Tab.Preview, Modifier.weight(1f)) { model.tab = Tab.Preview }
+        Label(title, 18, bold = true)
+        Label(subtitle, 13, Dim)
+    }
+}
+
+/** The four tools of the app. */
+@Composable
+fun HomeScreen(model: AppModel) {
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Label("ColorOS Themer", 26, bold = true)
+        Label("Liquid glass  ·  v${model.versionName}", 14, Dim)
+        HomeCard("Edit lockscreen", "اختيار ملف lockstyle والخلفيات ثم تعديل زجاج الساعة والـ shortcuts") { model.message = ""; model.screen = Screen.Setup }
+        HomeCard("Dock", "رف زجاجي لخلفية الشاشة الرئيسية") { model.message = ""; model.screen = Screen.Dock }
+        HomeCard("Preview lockscreen", "معاينة ملف lockstyle أو ملف .theme (لا يُحفظ شيء)") { model.message = ""; model.screen = Screen.Preview }
+        HomeCard("Icon maker", "أيقونات التطبيقات بتأثير liquid glass") { model.message = ""; model.screen = Screen.IconStart }
     }
 }
 
@@ -112,7 +126,7 @@ fun SetupScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Label("ColorOS Themer", 26, bold = true)
-        Label("Liquid glass lock screen  ·  v${model.versionName}", 14, Dim)
+        Label("Edit lockscreen", 14, Dim)
 
         FileRow(
             title = "lockstyle (zip)",
@@ -156,7 +170,7 @@ fun SetupScreen(model: AppModel) {
                 model.busy = false
             }
         }
-        Btn("Dock (homescreen wallpaper)", Modifier.fillMaxWidth()) { model.message = ""; model.screen = Screen.Dock }
+        Btn("Back", Modifier.fillMaxWidth()) { model.screen = Screen.Home }
         Label("الملفات التي تختارها تُحفظ داخل التطبيق، ولن تحتاج لاختيارها مرة أخرى.", 12, Dim)
     }
 }

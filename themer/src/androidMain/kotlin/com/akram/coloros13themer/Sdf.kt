@@ -65,7 +65,7 @@ private fun edt1d(f: FloatArray, n: Int, d: FloatArray, v: IntArray, z: FloatArr
 }
 
 /** Squared euclidean distance to the nearest pixel where [feature] is true. */
-private fun edt2d(feature: BooleanArray, w: Int, h: Int): FloatArray {
+internal fun edt2d(feature: BooleanArray, w: Int, h: Int): FloatArray {
     val g = FloatArray(w * h) { if (feature[it]) 0f else INF }
     val n = max(w, h)
     val f = FloatArray(n)

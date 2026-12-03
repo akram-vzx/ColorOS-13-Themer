@@ -1,7 +1,7 @@
 package com.akram.coloros13themer
 
 import android.content.SharedPreferences
-import android.graphics.AdaptiveIconDrawable
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.Bitmap
 import android.graphics.BlendMode as AndroidBlend
 import android.graphics.Canvas
